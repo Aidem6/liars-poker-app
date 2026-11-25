@@ -18,6 +18,7 @@ import { io, Socket } from 'socket.io-client';
 import { ReactionEvent, Reply, RoomState, RoomSummary, Welcome } from './protocol';
 import { SessionStorage } from './storage';
 import { reportError } from './errorReporter';
+import { APP_VERSION } from '../utils/appVersion';
 
 export type ConnectionStatus = 'connected' | 'connecting' | 'reconnecting' | 'disconnected';
 
@@ -42,6 +43,8 @@ export interface ClientSnapshot {
   rooms: RoomSummary[];
   /** A move is on its way to the server. */
   sending: boolean;
+  /** Phone app versions the server supports, from `welcome`. */
+  appVersions: { min?: string; latest?: string } | null;
 }
 
 type Listener = () => void;
@@ -71,6 +74,7 @@ export class GameClient {
     roomError: null,
     rooms: [],
     sending: false,
+    appVersions: null,
   };
 
   constructor(private url: string = SERVER_URL) {}
@@ -118,7 +122,7 @@ export class GameClient {
       randomizationFactor: 0.5,
       timeout: 15000,
       // Read on every attempt so a reconnect always carries the latest token.
-      auth: (cb) => cb({ token: this.token, name: this.snap.name }),
+      auth: (cb) => cb({ token: this.token, name: this.snap.name, app_version: APP_VERSION, platform: Platform.OS }),
     });
     this.socket = socket;
 
@@ -171,7 +175,7 @@ export class GameClient {
       SessionStorage.set(data.token);
     }
     this.clockOffset = data.server_time - Date.now();
-    this.update({ playerId: data.player_id, serverRoomId: data.room_id });
+    this.update({ playerId: data.player_id, serverRoomId: data.room_id, appVersions: data.app_versions || null });
 
     const showing = this.snap.roomId;
     if (showing && data.room_id !== showing) {

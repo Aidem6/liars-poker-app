@@ -20,6 +20,7 @@ import { Text } from 'react-native';
 import { installGlobalErrorReporting, reportError } from '../net/errorReporter';
 import { Button } from '@/components/ui/Button';
 import type { ErrorBoundaryProps } from 'expo-router';
+import { UpdateGate } from '@/components/update/UpdateGate';
 
 installGlobalErrorReporting();
 
@@ -113,6 +114,7 @@ function RootNavigator() {
             <Stack.Screen name="how-to-play" options={{ headerShown: false, title: 'How to play' }} />
             <Stack.Screen name="+not-found" />
           </Stack>
+          <UpdateGate />
           <StatusBar style={isLightMode ? 'dark' : 'light'} translucent backgroundColor="transparent" />
         </ThemeProvider>
       </SocketProvider>

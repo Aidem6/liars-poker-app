@@ -33,6 +33,7 @@ import { FeedbackModal } from '../components/feedback/FeedbackModal';
 import { rulesPromptStore } from '@/utils/tutorial';
 import { PlayingCard } from '@/components/ui/PlayingCard';
 import { HeaderMenu } from '../components/menu/HeaderMenu';
+import { UpdateBanner } from '@/components/update/UpdateGate';
 import { ShareCardsModal } from '../components/share/ShareCardsModal';
 // @ts-ignore
 import QRCode from 'react-qr-code';
@@ -295,6 +296,7 @@ function Home() {
               </TouchableOpacity>
             )}
           </View>
+          <UpdateBanner style={{ marginTop: theme.space.lg }} />
 
           {wide && (
             <View style={styles.actionsWide}>

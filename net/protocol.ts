@@ -119,6 +119,8 @@ export interface Welcome {
   name: string;
   room_id: string | null;
   server_time: number;
+  /** Phone app versions the server supports (see utils/appVersion.ts). Older servers leave it out. */
+  app_versions?: { min?: string; latest?: string };
 }
 
 /** A quick reaction someone in the room sent. Not part of the room state. */
