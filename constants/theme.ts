@@ -41,6 +41,11 @@ export const darkColors = {
   amber: '#F5B83D',
   /** Text that sits on an amber fill. */
   onAmber: '#1A1300',
+  /** The four ends of the play style map: checking, raising, honest bets, bluffs. */
+  styleCheck: '#3CC4E6',
+  styleRaise: '#F5A23D',
+  styleHonest: '#A67CF2',
+  styleBluff: '#EE5A9C',
   cardFace: '#F4F2EC',
   cardInk: '#111113',
   cardRed: '#D13A3F',
@@ -79,6 +84,10 @@ export const lightColors: Palette = {
   green: '#1A9A5C',
   amber: '#C98A12',
   onAmber: '#1A1300',
+  styleCheck: '#0B87A8',
+  styleRaise: '#B86A0A',
+  styleHonest: '#7146C8',
+  styleBluff: '#C42A6E',
   cardFace: '#FFFFFF',
   cardInk: '#111113',
   cardRed: '#D13A3F',
