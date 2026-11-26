@@ -51,7 +51,10 @@ export const ThemeStorage = {
   },
 
   async getGutter(): Promise<Gutter | null> {
-    const value = Number(await readKey(GUTTER_KEY));
+    const stored = await readKey(GUTTER_KEY);
+    // Nothing saved yet: Number(null) would be 0, so keep the 16 default instead.
+    if (!stored) return null;
+    const value = Number(stored);
     return (GUTTERS as readonly number[]).includes(value) ? (value as Gutter) : null;
   },
 
