@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useColorScheme } from 'react-native';
-import { ThemeStorage, ThemeMode, DarkStyle } from '@/utils/themeStorage';
+import { ThemeStorage, ThemeMode, DarkStyle, Gutter, DEFAULT_GUTTER } from '@/utils/themeStorage';
 import { palettes, type ColorScheme, type Palette, type Skin } from '@/constants/theme';
 
 type ThemeContextType = {
@@ -18,6 +18,9 @@ type ThemeContextType = {
   /** How dark mode looks (advanced setting). */
   darkStyle: DarkStyle;
   setDarkStyle: (style: DarkStyle) => Promise<void>;
+  /** Side margin between the screen edge and the content (advanced setting, all themes). */
+  gutter: Gutter;
+  setGutter: (gutter: Gutter) => Promise<void>;
   /** Older, smaller colour set used by the profile and settings screens. */
   colors: {
     background: string;
@@ -35,6 +38,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemColorScheme = useColorScheme();
   const [themeMode, setThemeModeState] = useState<ThemeMode>('system');
   const [darkStyle, setDarkStyleState] = useState<DarkStyle>('default');
+  const [gutter, setGutterState] = useState<Gutter>(DEFAULT_GUTTER);
 
   useEffect(() => {
     ThemeStorage.getTheme().then((stored) => {
@@ -42,6 +46,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     });
     ThemeStorage.getDarkStyle().then((stored) => {
       if (stored) setDarkStyleState(stored);
+    });
+    ThemeStorage.getGutter().then((stored) => {
+      if (stored !== null) setGutterState(stored);
     });
   }, []);
 
@@ -59,6 +66,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setDarkStyleState(style);
       await ThemeStorage.setDarkStyle(style);
     };
+    const setGutter = async (next: Gutter) => {
+      setGutterState(next);
+      await ThemeStorage.setGutter(next);
+    };
     return {
       scheme,
       skin,
@@ -68,6 +79,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setThemeMode,
       darkStyle,
       setDarkStyle,
+      gutter,
+      setGutter,
       toggleTheme: () => setThemeMode(scheme === 'light' ? 'dark' : 'light'),
       colors: {
         background: palette.bg,
@@ -78,7 +91,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         secondaryText: palette.textMuted,
       },
     };
-  }, [scheme, skin, palette, themeMode, darkStyle]);
+  }, [scheme, skin, palette, themeMode, darkStyle, gutter]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
@@ -106,6 +119,11 @@ export function useResolvedSkin(): Skin {
   const context = useContext(ThemeContext);
   const scheme = useResolvedScheme();
   return context?.skin ?? scheme;
+}
+
+/** The side margin in use, or the default outside the provider. */
+export function useGutter(): Gutter {
+  return useContext(ThemeContext)?.gutter ?? DEFAULT_GUTTER;
 }
 
 // Add default export for expo-router compatibility

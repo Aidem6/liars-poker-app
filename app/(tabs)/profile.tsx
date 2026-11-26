@@ -173,7 +173,7 @@ export default function ProfileScreen() {
   );
 }
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   page: {
     flex: 1,
     backgroundColor: c.bg,
@@ -182,7 +182,7 @@ const useStyles = createStyles((c) => ({
     flex: 1,
   },
   scroll: {
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingBottom: 40,
   },
   column: {

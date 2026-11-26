@@ -43,8 +43,6 @@ type DynamicRoom = RoomSummary;
 const WIDE_BREAKPOINT = 768;
 /** The lobby is a list, so it may run a little wider than the game column on big screens. */
 const WIDE_COLUMN = 600;
-/** Side margin, the same 16 as Profile, Emotes and the game table; never less on a phone. */
-const GUTTER = theme.space.lg;
 
 function Home() {
   const styles = useStyles();
@@ -536,12 +534,12 @@ function Home() {
   );
 }
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   rejoin: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginHorizontal: GUTTER,
+    marginHorizontal: l.g,
     marginBottom: theme.space.md,
     paddingHorizontal: theme.space.lg,
     paddingVertical: 12,
@@ -561,7 +559,7 @@ const useStyles = createStyles((c) => ({
   offline: {
     color: c.amber,
     fontSize: theme.font.small,
-    marginHorizontal: GUTTER,
+    marginHorizontal: l.g,
     marginBottom: theme.space.sm,
   },
   container: {
@@ -578,7 +576,7 @@ const useStyles = createStyles((c) => ({
     maxWidth: WIDE_COLUMN,
   },
   header: {
-    paddingHorizontal: GUTTER,
+    paddingHorizontal: l.g,
     paddingTop: theme.space.lg,
     paddingBottom: theme.space.xl,
   },
@@ -638,7 +636,7 @@ const useStyles = createStyles((c) => ({
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: 8,
-    paddingHorizontal: GUTTER,
+    paddingHorizontal: l.g,
     paddingBottom: 10,
   },
   sectionTitle: {
@@ -655,7 +653,7 @@ const useStyles = createStyles((c) => ({
     flex: 1,
   },
   roomList: {
-    paddingHorizontal: GUTTER,
+    paddingHorizontal: l.g,
     paddingBottom: theme.space.xl,
     flexGrow: 1,
   },
@@ -761,7 +759,7 @@ const useStyles = createStyles((c) => ({
     textDecorationLine: 'underline',
   },
   footer: {
-    paddingHorizontal: GUTTER,
+    paddingHorizontal: l.g,
     paddingTop: theme.space.md,
     paddingBottom: theme.space.lg,
     gap: theme.space.sm,
@@ -775,9 +773,10 @@ const useStyles = createStyles((c) => ({
     backgroundColor: c.overlay,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: l.e(24),
   },
   modalContent: {
-    width: '88%',
+    width: '100%',
     maxWidth: 380,
     borderRadius: theme.radius.xl,
     padding: 20,

@@ -228,11 +228,11 @@ const opacityTransition = Platform.select({
   default: {},
 }) as object;
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   container: {
     flexDirection: 'row',
     gap: 6,
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
   },
   disabled: {
     opacity: 0.4,

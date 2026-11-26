@@ -119,15 +119,16 @@ export function EditProfileSheet({ visible, name, canRename, avatar, onSave, onC
 
 const StyleSheetFill = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   overlay: {
     flex: 1,
     backgroundColor: c.overlay,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: l.e(20),
   },
   sheet: {
-    width: '90%',
+    width: '100%',
     maxWidth: 400,
     maxHeight: '86%',
     borderRadius: theme.radius.xl,

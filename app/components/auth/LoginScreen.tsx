@@ -232,7 +232,7 @@ export default function LoginScreen() {
   );
 }
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   container: {
     flex: 1,
     backgroundColor: c.bg,
@@ -306,9 +306,10 @@ const useStyles = createStyles((c) => ({
     backgroundColor: c.overlay,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: l.e(24),
   },
   modalContent: {
-    width: '88%',
+    width: '100%',
     maxWidth: 380,
     borderRadius: theme.radius.xl,
     padding: 20,

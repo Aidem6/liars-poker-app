@@ -250,7 +250,7 @@ const opacityTransition = Platform.select({
   default: {},
 }) as object;
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   container: {
     gap: 10,
   },
@@ -258,7 +258,7 @@ const useStyles = createStyles((c) => ({
     opacity: 0.4,
   },
   segmentScroll: {
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
   },
   // Outer radius = inner radius (9) + padding (3).
   segment: {
@@ -292,7 +292,7 @@ const useStyles = createStyles((c) => ({
     textDecorationLine: 'line-through',
   },
   options: {
-    paddingHorizontal: theme.space.lg - 5,
+    paddingHorizontal: Math.max(0, l.g - 5),
     gap: 4,
     minHeight: 48,
     alignItems: 'center',

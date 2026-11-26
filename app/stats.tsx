@@ -43,13 +43,13 @@ export default function StatsScreen() {
   );
 }
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   page: {
     flex: 1,
     backgroundColor: c.bg,
   },
   scroll: {
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingTop: theme.space.sm,
     paddingBottom: 40,
   },

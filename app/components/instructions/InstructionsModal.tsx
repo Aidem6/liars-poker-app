@@ -264,13 +264,14 @@ export function InstructionsModal({ visible, onClose }: InstructionsModalProps) 
   );
 }
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   modalOverlay: {
     flex: 1,
     backgroundColor: c.overlay,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 16,
+    paddingHorizontal: l.g,
   },
   modalContent: {
     width: '100%',

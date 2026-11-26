@@ -126,7 +126,7 @@ export function ReactionPanel({ open, onPick, onClose }: ReactionPanelProps) {
   );
 }
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   button: {
     width: 50,
     height: 50,
@@ -147,8 +147,8 @@ const useStyles = createStyles((c) => ({
   },
   panel: {
     position: 'absolute',
-    left: theme.space.lg,
-    right: theme.space.lg,
+    left: l.g,
+    right: l.g,
     bottom: 74,
     zIndex: 21,
     maxWidth: 360,

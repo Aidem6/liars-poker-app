@@ -857,7 +857,7 @@ function Game(): JSX.Element {
   );
 }
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   screen: {
     flex: 1,
     backgroundColor: c.bg,
@@ -912,9 +912,9 @@ const useStyles = createStyles((c) => ({
     marginTop: 6,
   },
   // Waiting room
-  // Waiting-room side margins are 16, like Home, so the title, invite card, list and buttons share one edge.
+  // Waiting-room side margins follow the player's side margin setting, like Home, so the title, invite card, list and buttons share one edge.
   roomHeader: {
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingTop: theme.space.xl,
     paddingBottom: theme.space.lg,
   },
@@ -930,11 +930,11 @@ const useStyles = createStyles((c) => ({
     marginTop: 4,
   },
   invite: {
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingBottom: theme.space.lg,
   },
   roomList: {
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingBottom: theme.space.lg,
   },
   roomRow: {
@@ -977,7 +977,7 @@ const useStyles = createStyles((c) => ({
     color: c.textMuted,
   },
   roomFooter: {
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingTop: theme.space.md,
     paddingBottom: theme.space.lg,
     gap: 8,
@@ -1025,7 +1025,7 @@ const useStyles = createStyles((c) => ({
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingTop: 10,
     paddingBottom: 6,
   },
@@ -1064,13 +1064,13 @@ const useStyles = createStyles((c) => ({
   actions: {
     flexDirection: 'row',
     gap: 8,
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingTop: 12,
     paddingBottom: 12,
   },
   myReaction: {
     position: 'absolute',
-    left: theme.space.lg,
+    left: l.g,
     bottom: '100%',
     marginBottom: -6,
     zIndex: 5,
@@ -1078,7 +1078,7 @@ const useStyles = createStyles((c) => ({
   looseReactions: {
     position: 'absolute',
     top: theme.space.sm,
-    right: theme.space.lg,
+    right: l.g,
     alignItems: 'flex-end',
     gap: 6,
   },

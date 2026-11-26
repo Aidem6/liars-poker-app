@@ -584,13 +584,13 @@ export default function TableView({
   );
 }
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   container: {
     flex: 1,
   },
   content: {
     flexGrow: 1,
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     // Room above the seats for a two-line reaction bubble, which the scroll view would cut off.
     paddingTop: 18,
   },
