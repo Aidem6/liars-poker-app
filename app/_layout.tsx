@@ -113,6 +113,7 @@ function RootNavigator() {
             <Stack.Screen name="cards" options={{ title: 'Cards', ...subpageOptions }} />
             <Stack.Screen name="stats" options={{ title: 'Statistics', ...subpageOptions }} />
             <Stack.Screen name="how-to-play" options={{ headerShown: false, title: 'How to play' }} />
+            <Stack.Screen name="training" options={{ headerShown: false, title: 'Training' }} />
             <Stack.Screen name="+not-found" />
           </Stack>
           <UpdateGate />

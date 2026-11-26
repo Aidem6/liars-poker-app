@@ -35,6 +35,9 @@ import { PlayingCard } from '@/components/ui/PlayingCard';
 import { HeaderMenu } from '../components/menu/HeaderMenu';
 import { UpdateBanner } from '@/components/update/UpdateGate';
 import { ShareCardsModal } from '../components/share/ShareCardsModal';
+import { TrainingSheet } from '@/training/TrainingSheet';
+import { canContinue, trainingClient, trainingSave, TrainingMode } from '@/training/session';
+import { useLocalStore } from '@/utils/localStore';
 // @ts-ignore
 import QRCode from 'react-qr-code';
 
@@ -63,6 +66,8 @@ function Home() {
   /** First launch asks for a name, then whether the player knows the game. */
   const [welcomeStep, setWelcomeStep] = useState<'name' | 'rules'>('name');
   const [showJoin, setShowJoin] = useState(false);
+  const [showTraining, setShowTraining] = useState(false);
+  const trainingGame = useLocalStore(trainingSave);
   const { width } = useWindowDimensions();
   /** Laptops and tablets: actions sit under the title instead of a thumb-reach footer. */
   const wide = width >= WIDE_BREAKPOINT;
@@ -131,6 +136,29 @@ function Home() {
   };
 
   const [isStartingBots, setIsStartingBots] = useState(false);
+
+  const openTraining = () => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    setShowTraining(true);
+  };
+
+  const continueTraining = () => {
+    setShowTraining(false);
+    trainingClient.setName(username);
+    router.push('/training');
+  };
+
+  const startTraining = (mode: TrainingMode, bots: number) => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    setShowTraining(false);
+    trainingClient.setName(username);
+    trainingClient.start({ mode, bots });
+    router.push('/training');
+  };
 
   const handleWatchBots = async () => {
     if (Platform.OS !== 'web') {
@@ -260,6 +288,7 @@ function Home() {
   const joinIcon = <MaterialIcons name="qr-code-scanner" size={17} color={c.text} />;
   // Both footer buttons carry an icon, so neither reads as the odd one out.
   const botsIcon = <MaterialIcons name="smart-toy" size={17} color={c.text} />;
+  const trainingIcon = <MaterialIcons name="school" size={17} color={c.text} />;
 
   return (
     <View style={styles.container}>
@@ -314,11 +343,28 @@ function Home() {
                 icon={joinIcon}
                 style={styles.actionWide}
               />
+              <Button
+                label="Training"
+                size="md"
+                variant="secondary"
+                onPress={openTraining}
+                icon={trainingIcon}
+                style={styles.actionWide}
+              />
               <View style={{ flex: 1 }} />
               <Button label="Watch bots play" size="md" variant="ghost" onPress={handleWatchBots} loading={isStartingBots} />
             </View>
           )}
         </View>
+
+        {canContinue(trainingGame) && (
+          <Appear from={{ translateY: -6, blur: 4 }} duration={300}>
+            <TouchableOpacity style={styles.rejoin} onPress={continueTraining} accessibilityRole="button">
+              <Text style={styles.rejoinText}>Your training game is waiting</Text>
+              <Text style={styles.rejoinAction}>Continue</Text>
+            </TouchableOpacity>
+          </Appear>
+        )}
 
         {net.serverRoomId && (
           <Appear from={{ translateY: -6, blur: 4 }} duration={300}>
@@ -383,6 +429,7 @@ function Home() {
         {!wide && (
           <View style={styles.footer}>
             <Button label="Create room" onPress={handleCreateRoom} loading={isCreatingRoom} />
+            <Button label="Training" size="md" variant="secondary" onPress={openTraining} icon={trainingIcon} />
             <View style={styles.footerRow}>
               <Button
                 label="Join with code"
@@ -405,6 +452,14 @@ function Home() {
           </View>
         )}
       </SafeAreaView>
+
+      <TrainingSheet
+        visible={showTraining}
+        onClose={() => setShowTraining(false)}
+        save={trainingGame}
+        onContinue={continueTraining}
+        onStart={startTraining}
+      />
 
       <JoinRoomSheet
         visible={showJoin}

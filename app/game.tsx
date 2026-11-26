@@ -32,7 +32,7 @@ import { TextField } from '../components/ui/TextField';
 import { theme, tabularNums, elevation } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { betShort, betTitle, figures } from '@/utils/bets';
-import { useClientState, useGameClient } from '../socket';
+import { useTableClient, useTableState } from '../socket';
 import { errorText } from '../net/protocol';
 import { namesOf, tableModel, timelineEvents } from '../net/view';
 import { router, useNavigation, useLocalSearchParams } from 'expo-router';
@@ -82,17 +82,18 @@ function useSecondsLeft(deadline: number | null): number | null {
   return deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000));
 }
 
-function Game(): JSX.Element {
+/** A room on the server, or with `roomId` given, the table a provider above supplies (Training). */
+export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Element {
   const styles = useStyles();
   const c = useColors();
   const { width } = useWindowDimensions();
   const isTabletOrDesktop = width >= TABLET_BREAKPOINT;
   const navigation = useNavigation();
   const { roomId: roomParam } = useLocalSearchParams<{ roomId?: string }>();
-  const roomId = typeof roomParam === 'string' ? roomParam.toUpperCase() : undefined;
+  const roomId = fixedRoomId ?? (typeof roomParam === 'string' ? roomParam.toUpperCase() : undefined);
 
-  const client = useGameClient();
-  const net = useClientState();
+  const client = useTableClient();
+  const net = useTableState();
   const debugLogger = useDebugLogger();
 
   const [username, setUsername] = useState(net.name);
@@ -255,6 +256,13 @@ function Game(): JSX.Element {
     haptic();
     setIsDrawerOpen(false);
     client.leaveRoom();
+    goToLobby();
+  };
+
+  /** Training only: back home with the game kept for later. */
+  const backHome = () => {
+    haptic();
+    setIsDrawerOpen(false);
     goToLobby();
   };
 
@@ -600,8 +608,10 @@ function Game(): JSX.Element {
   const canAct = !watching && !iAmOut && !finished;
   const readyCount = game ? players.filter((p) => p.is_active && game.ready_ids.includes(p.id)).length : 0;
   const names = namesOf(state);
+  /** A Training game on this phone: no connection to show and nobody to react to. */
+  const training = !!state.room.training;
   // Bot matches have nobody to react to.
-  const canReact = !state.room.autoplay;
+  const canReact = !state.room.autoplay && !training;
   const myReaction = reactions.shown[state.me.id];
   // Reactions from people without a seat on screen (spectators; everyone in the timeline view).
   const seatedOnTable = new Set(displayMode === 'timeline' ? [] : opponents.map((p) => p.id));
@@ -632,6 +642,8 @@ function Game(): JSX.Element {
             currentRoomId={state.room.id}
             onLeaveRoom={leave}
             onDeleteRoom={leave}
+            leaveLabel={training ? 'End game' : undefined}
+            onBack={training ? backHome : undefined}
             displayMode={displayMode}
             onDisplayModeChange={changeDisplayMode}
             pickerStyle={pickerStyle}
@@ -679,7 +691,7 @@ function Game(): JSX.Element {
               </Text>
             </View>
             <View style={[styles.topBarSide, styles.topBarRight]}>
-              <ConnectionStatusIndicator status={net.status} latency={net.latency} />
+              {!training && <ConnectionStatusIndicator status={net.status} latency={net.latency} />}
               <TouchableOpacity onPress={() => setShowInstructionsModal(true)} hitSlop={12} accessibilityLabel="How to play">
                 <Icon name="help-outline" size={22} color={c.textMuted} />
               </TouchableOpacity>

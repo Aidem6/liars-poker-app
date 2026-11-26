@@ -395,3 +395,25 @@ export class GameClient {
 }
 
 export const gameClient = new GameClient();
+
+/**
+ * What the game screen needs from a client: the server one above, or a
+ * Training game played on this phone (training/session.ts).
+ */
+export type TableClient = Pick<
+  GameClient,
+  | 'subscribe'
+  | 'getSnapshot'
+  | 'toLocalTime'
+  | 'setName'
+  | 'openRoom'
+  | 'closeRoom'
+  | 'leaveRoom'
+  | 'sync'
+  | 'host'
+  | 'setMaxHand'
+  | 'kick'
+  | 'onReaction'
+  | 'react'
+  | 'act'
+>;

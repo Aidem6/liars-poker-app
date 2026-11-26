@@ -103,6 +103,8 @@ jest.mock('../socket', () => {
   return {
     useGameClient: () => mockFake.client,
     useClientState: () => useSyncExternalStore(mockFake.client.subscribe, mockFake.client.getSnapshot),
+    useTableClient: () => mockFake.client,
+    useTableState: () => useSyncExternalStore(mockFake.client.subscribe, mockFake.client.getSnapshot),
   };
 });
 

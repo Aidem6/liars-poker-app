@@ -2,7 +2,7 @@
  * React bindings for the game connection (see net/client.ts).
  */
 import React, { ReactNode, useEffect, useSyncExternalStore } from 'react';
-import { gameClient, GameClient, ClientSnapshot, ConnectionStatus } from './net/client';
+import { gameClient, GameClient, ClientSnapshot, ConnectionStatus, TableClient } from './net/client';
 import { pb } from './app/lib/pocketbase';
 import { UsernameStorage } from './utils/usernameStorage';
 import { setErrorContext } from './net/errorReporter';
@@ -49,5 +49,21 @@ export const useGameClient = () => React.useContext(ClientContext);
 /** Re-renders whenever the connection, room list or room state changes. */
 export function useClientState(): ClientSnapshot {
   const client = useGameClient();
+  return useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
+}
+
+/**
+ * The client a game screen plays through: the server one, unless a screen
+ * (Training) puts another in place with `TableClientProvider`.
+ */
+const TableContext = React.createContext<TableClient>(gameClient);
+
+export const TableClientProvider = TableContext.Provider;
+
+export const useTableClient = () => React.useContext(TableContext);
+
+/** Like `useClientState`, for the table's client. */
+export function useTableState(): ClientSnapshot {
+  const client = useTableClient();
   return useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
 }

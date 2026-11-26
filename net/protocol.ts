@@ -93,6 +93,8 @@ export interface RoomState {
     games_played: number;
     /** A bot match that restarts itself. */
     autoplay?: boolean;
+    /** A Training game played on this phone, never sent by the server. */
+    training?: 'full' | 'mini';
   };
   me: { id: string; role: 'player' | 'spectator'; is_host: boolean };
   players: SeatState[];
@@ -151,6 +153,7 @@ export const ERROR_TEXT: Record<string, string> = {
   not_enough_players: 'You need at least 2 players',
   no_humans_seated: 'At least one person has to play',
   room_full: 'This room is full',
+  no_training: 'There is no training game to continue',
   room_not_found: 'This room no longer exists',
   not_in_room: "You're not in this room",
   player_not_found: 'That player is not here',

@@ -15,6 +15,10 @@ interface GameDrawerContentProps {
   currentRoomId: string;
   onLeaveRoom: () => void;
   onDeleteRoom: () => void;
+  /** Text of the leave button (default "Leave room"). */
+  leaveLabel?: string;
+  /** Shows a "Back to home" button that keeps your place (Training). */
+  onBack?: () => void;
   displayMode: ViewMode;
   onDisplayModeChange: (mode: ViewMode) => void;
   /** The bet picker the experimental view uses. */
@@ -36,6 +40,8 @@ export default function GameDrawerContent({
   currentRoomId,
   onLeaveRoom,
   onDeleteRoom,
+  leaveLabel = 'Leave room',
+  onBack,
   displayMode,
   onDisplayModeChange,
   pickerStyle,
@@ -277,8 +283,9 @@ export default function GameDrawerContent({
       </ScrollView>
 
       <View style={styles.footer}>
+        {onBack && <Button label="Back to home" variant="secondary" onPress={onBack} />}
         <Button
-          label="Leave room"
+          label={leaveLabel}
           variant="danger"
           onPress={onLeaveRoom}
         />
