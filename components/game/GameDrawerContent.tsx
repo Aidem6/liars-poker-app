@@ -89,6 +89,7 @@ export default function GameDrawerContent({
     { value: 'wheel', label: 'Wheels', hint: 'Scroll columns that open in place' },
     { value: 'wheel_float', label: 'Floating wheels', hint: 'Scroll columns that rise to mid-screen' },
     { value: 'dropdown', label: 'Dropdowns', hint: 'Hold, slide up, let go' },
+    { value: 'list', label: 'Hand list', hint: 'Below the buttons; opens a list of hands as cards' },
   ];
   const seats: Array<{ value: SeatStyle; label: string; hint: string }> = [
     { value: 'classic', label: 'Classic', hint: 'Cards and empty spots, name, last bet' },

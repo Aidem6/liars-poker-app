@@ -19,7 +19,6 @@ import TurnTimeoutTimer from '../components/game/TurnTimeoutTimer';
 import TableView from '../components/game/TableView';
 import BetPicker from '../components/game/BetPicker';
 import BetSelect from '../components/game/BetSelect';
-import CountdownButton from '../components/game/CountdownButton';
 import HandPanel from '../components/game/HandPanel';
 import InviteCard from '../components/game/InviteCard';
 import ReactionBubble from '../components/game/ReactionBubble';
@@ -597,15 +596,34 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
     const short = betShort(betFigure);
     betLabel = long.length <= 22 ? `Bet ${long}` : `Bet ${short.charAt(0).toLowerCase()}${short.slice(1)}`;
   }
-  // In the experimental view the button also carries the clock, so off your turn it says whose clock it is.
-  if (displayMode === 'experimental' && !isMyTurn && turnPlayer) betLabel = `${turnPlayer.name}'s turn`;
   if (net.sending) betLabel = 'Sending…';
 
   const deadline = game?.deadline ? client.toLocalTime(game.deadline) : null;
   const showTimer = !!deadline && game?.phase === 'betting';
-  /** The trial table: smaller hand, bet dropdowns, the timer in the bet button and the card limit up top. */
+  /** The trial table: smaller hand, bet dropdowns and the card limit up top. */
   const experimental = displayMode === 'experimental';
   const canAct = !watching && !iAmOut && !finished;
+  /** The hand list goes under the Check and Bet buttons instead of above them. */
+  const pickerBelow = usesSelects && pickerStyle === 'list';
+  const betPicker = (
+    <View style={[styles.picker, experimental && styles.pickerRaised, pickerBelow && styles.pickerBelow]}>
+      {usesSelects ? (
+        <BetSelect
+          onChange={setSelectFigure}
+          firstAvailableFigure={model.firstAvailableFigure}
+          disabled={!isMyTurn}
+          variant={pickerStyle}
+        />
+      ) : (
+        <BetPicker
+          chooseFigure={chooseFigure}
+          firstAvailableFigure={model.firstAvailableFigure}
+          activeFigure={activeFigure}
+          disabled={!isMyTurn}
+        />
+      )}
+    </View>
+  );
   const readyCount = game ? players.filter((p) => p.is_active && game.ready_ids.includes(p.id)).length : 0;
   const names = namesOf(state);
   /** A Training game on this phone: no connection to show and nobody to react to. */
@@ -747,7 +765,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
             dealKey={game?.deal_no}
             size={experimental ? 'lg' : 'xl'}
           >
-            {showTimer && !experimental && (
+            {showTimer && (
               <TurnTimeoutTimer deadline={deadline!} totalSeconds={game!.turn_seconds} isMyTurn={isMyTurn} />
             )}
           </HandPanel>
@@ -757,27 +775,9 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
           </View>
 
           {/* Bet picker and actions */}
-          {canAct && !waitingForReady && (
-            <View style={[styles.picker, experimental && styles.pickerRaised]}>
-              {usesSelects ? (
-                <BetSelect
-                  onChange={setSelectFigure}
-                  firstAvailableFigure={model.firstAvailableFigure}
-                  disabled={!isMyTurn}
-                  variant={pickerStyle}
-                />
-              ) : (
-                <BetPicker
-                  chooseFigure={chooseFigure}
-                  firstAvailableFigure={model.firstAvailableFigure}
-                  activeFigure={activeFigure}
-                  disabled={!isMyTurn}
-                />
-              )}
-            </View>
-          )}
+          {canAct && !waitingForReady && !pickerBelow && betPicker}
 
-          <View style={styles.actions}>
+          <View style={[styles.actions, pickerBelow && styles.actionsAbovePicker]}>
             {canReact && <ReactionButton open={reactionsOpen} onPress={toggleReactions} />}
             {finished ? (
               <>
@@ -818,26 +818,18 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
                   disabled={!isMyTurn || !game?.last_bet || net.sending}
                   style={{ flex: 1 }}
                 />
-                {experimental ? (
-                  <CountdownButton
-                    label={betLabel}
-                    onPress={placeBet}
-                    // Never dimmed: the selects always hold a legal bet, and the draining fill is the clock.
-                    deadline={showTimer ? deadline : null}
-                    totalSeconds={game?.turn_seconds ?? 0}
-                    style={{ flex: 1.7 }}
-                  />
-                ) : (
-                  <Button
-                    label={betLabel}
-                    onPress={placeBet}
-                    dimmed={!isMyTurn || !activeFigure || net.sending}
-                    style={{ flex: 1.7 }}
-                  />
-                )}
+                <Button
+                  label={betLabel}
+                  onPress={placeBet}
+                  dimmed={!isMyTurn || !betFigure || net.sending}
+                  style={{ flex: 1.7 }}
+                />
               </>
             )}
           </View>
+
+          {/* The hand list sits under the buttons, nearest the thumb. */}
+          {canAct && !waitingForReady && pickerBelow && betPicker}
 
           {canReact && (
             <ReactionPanel open={reactionsOpen} onPick={sendReaction} onClose={() => setReactionsOpen(false)} />
@@ -1073,12 +1065,19 @@ const useStyles = createStyles((c, l) => ({
     zIndex: 10,
     elevation: 10,
   },
+  pickerBelow: {
+    paddingTop: 0,
+    paddingBottom: 12,
+  },
   actions: {
     flexDirection: 'row',
     gap: 8,
     paddingHorizontal: l.g,
     paddingTop: 12,
     paddingBottom: 12,
+  },
+  actionsAbovePicker: {
+    paddingBottom: 10,
   },
   myReaction: {
     position: 'absolute',

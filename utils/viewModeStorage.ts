@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const VIEW_MODE_KEY = '@liars_poker_view_mode';
 
-/** 'experimental' is the table with dropdowns to pick a bet and the timer in the bet button. */
+/** 'experimental' is the table with dropdowns to pick a bet. */
 export type ViewMode = 'board' | 'timeline' | 'compact' | 'experimental';
 
 /**
@@ -104,14 +104,16 @@ function choiceStorage<T extends string>(key: string, allowed: readonly T[]) {
 /**
  * How the experimental view picks a bet: the usual row of hand types ('classic'),
  * scroll wheels that open in place ('wheel') or rise to mid-screen ('wheel_float'),
- * or dropdowns you hold and slide up ('dropdown').
+ * dropdowns you hold and slide up ('dropdown'), or bigger dropdowns below the
+ * Check and Bet buttons that open a list of hands drawn as cards ('list').
  */
-export type PickerStyle = 'classic' | 'wheel' | 'wheel_float' | 'dropdown';
+export type PickerStyle = 'classic' | 'wheel' | 'wheel_float' | 'dropdown' | 'list';
 export const PickerStyleStorage = choiceStorage<PickerStyle>('@liars_poker_picker_style', [
   'classic',
   'wheel',
   'wheel_float',
   'dropdown',
+  'list',
 ]);
 
 /**

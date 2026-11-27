@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, GestureResponderEvent, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Animated, Easing, GestureResponderEvent, LayoutChangeEvent, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { BlurView } from 'expo-blur';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from 'react-native-elements';
 import { elevation, theme } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
@@ -10,7 +11,10 @@ export interface SelectItem {
   key: string;
   /** What a screen reader says for this option. */
   label: string;
-  node: React.ReactNode;
+  /** The option in the open list; a function gets the row height the list could fit. */
+  node: React.ReactNode | ((rowHeight: number) => React.ReactNode);
+  /** What the closed button shows when this is the choice; `node` when left out. */
+  button?: React.ReactNode;
 }
 
 interface HoldSelectProps {
@@ -24,6 +28,16 @@ interface HoldSelectProps {
   /** Unused: a dropdown is always one row at rest. Accepted so it can stand in for a wheel. */
   compact?: boolean;
   style?: object;
+  /** Taller buttons and rows, for richer options. */
+  buttonHeight?: number;
+  rowHeight?: number;
+  /** Where the open list sits, relative to this button: e.g. spanning the whole picker. Default: the button's width. */
+  listFrame?: { left: number; width: number };
+  /** Dims the screen behind the open list. */
+  scrim?: boolean;
+  /** 'start' lines the button's content up with the options' left edge, the arrow at the far end. */
+  align?: 'center' | 'start';
+  onLayout?: (event: LayoutChangeEvent) => void;
 }
 
 const BUTTON_H = 48;
@@ -34,6 +48,16 @@ const GAP = 8;
 const PAD = 4;
 /** Movement before a press counts as a slide rather than a tap. */
 const SLOP = 6;
+/** Rows never shrink below this to fit the screen. */
+const MIN_ROW_H = 44;
+/** Room kept free above the open list, below the status bar. */
+const TOP_ROOM = 8;
+
+/**
+ * The blur is faded by its strength, not its opacity: a see-through blur (or one
+ * inside a fading view) stops blurring on iOS and in browsers, then pops in at the end.
+ */
+const AnimatedBlurView = Animated.createAnimatedComponent(BlurView);
 
 /**
  * Haptics are a nicety and must never break a move. Phones get the system ones;
@@ -59,7 +83,19 @@ const pickTick = () => buzz(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyl
  * lowest at the bottom; slide up to one and let go to pick it. A quick tap
  * leaves the list open to tap an option instead; tapping anywhere else closes it.
  */
-export default function HoldSelect({ items, index, onSelect, disabled = false, style }: HoldSelectProps) {
+export default function HoldSelect({
+  items,
+  index,
+  onSelect,
+  disabled = false,
+  style,
+  buttonHeight = BUTTON_H,
+  rowHeight = ROW_H,
+  listFrame,
+  scrim = false,
+  align = 'center',
+  onLayout,
+}: HoldSelectProps) {
   const styles = useStyles();
   const c = useColors();
   /** 'hold': open while the finger is down; 'tap': left open after a tap. */
@@ -67,15 +103,19 @@ export default function HoldSelect({ items, index, onSelect, disabled = false, s
   /** The option under the finger while sliding. */
   const [hovered, setHovered] = useState<number | null>(null);
   const appear = useRef(new Animated.Value(0)).current;
+  const insets = useSafeAreaInsets();
+  /** Row height for this opening: as asked, or less when the list would run off the top of the screen. */
+  const [fitRow, setFitRow] = useState(rowHeight);
 
-  const live = useRef({ items, onSelect, disabled, mode });
-  live.current = { items, onSelect, disabled, mode };
-  const gesture = useRef({ listBottom: 0, moved: false, hovered: null as number | null, wasOpen: false });
+  const live = useRef({ items, onSelect, disabled, mode, rowHeight, top: insets.top });
+  live.current = { items, onSelect, disabled, mode, rowHeight, top: insets.top };
+  const gesture = useRef({ listBottom: 0, moved: false, hovered: null as number | null, wasOpen: false, rowH: rowHeight });
 
-  useEffect(() => {
+  // Before paint, so the list never shows a frame of the last opening's finished state.
+  useLayoutEffect(() => {
     if (!mode) return;
     appear.setValue(0);
-    Animated.timing(appear, { toValue: 1, duration: 150, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+    Animated.timing(appear, { toValue: 1, duration: 160, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
   }, [mode !== null]);
 
   // The turn passed while the list was open.
@@ -84,6 +124,8 @@ export default function HoldSelect({ items, index, onSelect, disabled = false, s
   }, [disabled]);
 
   const close = () => {
+    appear.stopAnimation();
+    appear.setValue(0);
     gesture.current.hovered = null;
     setHovered(null);
     setMode(null);
@@ -99,7 +141,7 @@ export default function HoldSelect({ items, index, onSelect, disabled = false, s
   const rowAt = (pageY: number) => {
     const fromBottom = gesture.current.listBottom - PAD - pageY;
     if (fromBottom < 0) return null;
-    const row = Math.floor(fromBottom / ROW_H);
+    const row = Math.floor(fromBottom / gesture.current.rowH);
     return row < live.current.items.length ? row : null;
   };
 
@@ -116,6 +158,10 @@ export default function HoldSelect({ items, index, onSelect, disabled = false, s
         g.hovered = null;
         g.wasOpen = live.current.mode === 'tap';
         if (!g.wasOpen) {
+          const { items: options, rowHeight: wantedRow, top } = live.current;
+          const room = g.listBottom - top - TOP_ROOM - 2 * PAD;
+          g.rowH = Math.max(MIN_ROW_H, Math.min(wantedRow, Math.floor(room / Math.max(1, options.length))));
+          setFitRow(g.rowH);
           setMode('hold');
           openTick();
         }
@@ -154,7 +200,10 @@ export default function HoldSelect({ items, index, onSelect, disabled = false, s
   const open = mode !== null;
 
   return (
-    <View style={[styles.slot, open && styles.slotOpen, style]}>
+    <View style={[styles.slot, { height: buttonHeight }, open && styles.slotOpen, style]} onLayout={onLayout}>
+      {open && scrim && (
+        <Animated.View pointerEvents="none" style={[styles.backdrop, styles.scrim, { opacity: appear }]} />
+      )}
       {mode === 'tap' && (
         // Catches a tap anywhere else on the screen, to close the list.
         <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="Close" />
@@ -164,14 +213,19 @@ export default function HoldSelect({ items, index, onSelect, disabled = false, s
         <Animated.View
           style={[
             styles.list,
-            {
-              opacity: appear,
-              transform: [{ translateY: appear.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
-            },
+            { bottom: buttonHeight + GAP },
+            listFrame && { left: listFrame.left, right: undefined, width: listFrame.width },
+            // Only the slide here: fading this view would also fade (and break) the blur inside it.
+            { transform: [{ translateY: appear.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] },
           ]}
         >
-          <BlurView intensity={60} tint={c.scheme === 'light' ? 'light' : 'dark'} style={[StyleSheet.absoluteFill, styles.clip]} />
-          <View style={[StyleSheet.absoluteFill, styles.clip, styles.frost]} />
+          <AnimatedBlurView
+            intensity={appear.interpolate({ inputRange: [0, 1], outputRange: [0, 60] })}
+            tint={c.scheme === 'light' ? 'light' : 'dark'}
+            style={[StyleSheet.absoluteFill, styles.clip]}
+          />
+          <Animated.View style={[StyleSheet.absoluteFill, styles.clip, styles.frost, { opacity: appear }]} />
+          <Animated.View style={[styles.options, { opacity: appear }]}>
           {items.map((item, row) => (
             <Pressable
               key={item.key}
@@ -180,16 +234,17 @@ export default function HoldSelect({ items, index, onSelect, disabled = false, s
               accessibilityRole="button"
               accessibilityLabel={item.label}
               accessibilityState={{ selected: row === index }}
-              style={[styles.option, row === index && styles.optionCurrent, row === hovered && styles.optionHovered]}
+              style={[styles.option, { height: fitRow }, row === index && styles.optionCurrent, row === hovered && styles.optionHovered]}
             >
-              {item.node}
+              {typeof item.node === 'function' ? item.node(fitRow) : item.node}
             </Pressable>
           ))}
+          </Animated.View>
         </Animated.View>
       )}
 
       <View
-        style={[styles.button, open && styles.buttonOpen]}
+        style={[styles.button, { height: buttonHeight }, open && styles.buttonOpen]}
         {...responder.panHandlers}
         accessible
         accessibilityRole="button"
@@ -197,8 +252,8 @@ export default function HoldSelect({ items, index, onSelect, disabled = false, s
         accessibilityHint="Opens the options"
         accessibilityState={{ disabled, expanded: open }}
       >
-        <View style={styles.buttonContent} pointerEvents="none">
-          {current?.node}
+        <View style={[styles.buttonContent, align === 'start' && styles.buttonContentStart]} pointerEvents="none">
+          {current?.button ?? (typeof current?.node === 'function' ? current.node(buttonHeight) : current?.node)}
           <Icon name={open ? 'expand-more' : 'expand-less'} size={16} color={c.textFaint} />
         </View>
       </View>
@@ -222,12 +277,21 @@ const useStyles = createStyles((c) => ({
     left: -3000,
     right: -3000,
   },
+  scrim: {
+    backgroundColor: c.scheme === 'light' ? 'rgba(0,0,0,0.18)' : 'rgba(0,0,0,0.45)',
+  },
   button: {
     height: BUTTON_H,
-    borderRadius: theme.radius.md,
+    borderRadius: theme.radius.lg, // Same as the Check and Bet buttons.
     backgroundColor: c.scheme === 'light' ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)',
     justifyContent: 'center',
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null),
+  },
+  // Content starts where the options' content does: list padding plus option padding.
+  buttonContentStart: {
+    justifyContent: 'space-between',
+    paddingLeft: PAD + 10,
+    paddingRight: 10,
   },
   buttonOpen: {
     backgroundColor: c.scheme === 'light' ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.11)',
@@ -244,11 +308,13 @@ const useStyles = createStyles((c) => ({
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: BUTTON_H + GAP,
-    flexDirection: 'column-reverse',
     padding: PAD,
     borderRadius: theme.radius.lg,
     ...(elevation('raised', c.scheme) as object),
+  },
+  // column-reverse puts the lowest option at the bottom.
+  options: {
+    flexDirection: 'column-reverse',
   },
   clip: {
     borderRadius: theme.radius.lg,
