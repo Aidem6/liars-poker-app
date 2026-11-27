@@ -356,6 +356,14 @@ export interface PlayStyle {
   bluffShare: number;
 }
 
+/** The four play styles, one per corner of the play style map. */
+export const STYLES: Record<StyleId, { title: string; blurb: string }> = {
+  detector: { title: 'Lie detector', blurb: 'You are quick to call a bet you do not believe.' },
+  wildcard: { title: 'Wildcard', blurb: 'You bluff often and you call others out just as often.' },
+  straight: { title: 'Straight shooter', blurb: 'You raise more than you call, and your bets tend to hold.' },
+  bluffer: { title: 'Bluffer', blurb: 'When someone checks you, the cards usually are not there.' },
+};
+
 /** Needs a few games before it says anything. */
 export function playStyle(stats: Stats): PlayStyle | null {
   const moves = stats.bets + stats.calls;
@@ -364,16 +372,8 @@ export function playStyle(stats: Stats): PlayStyle | null {
   const bluffShare = stats.betsCalled > 0 ? stats.bluffsCaught / stats.betsCalled : 0;
   const caller = callShare >= 0.3;
   const bluffer = bluffShare >= 0.5;
-  if (caller && bluffer) {
-    return { id: 'wildcard', title: 'Wildcard', blurb: 'You bluff often and you call others out just as often.', callShare, bluffShare };
-  }
-  if (bluffer) {
-    return { id: 'bluffer', title: 'Bluffer', blurb: 'When someone checks you, the cards usually are not there.', callShare, bluffShare };
-  }
-  if (caller) {
-    return { id: 'detector', title: 'Lie detector', blurb: 'You are quick to call a bet you do not believe.', callShare, bluffShare };
-  }
-  return { id: 'straight', title: 'Straight shooter', blurb: 'You raise more than you call, and your bets tend to hold.', callShare, bluffShare };
+  const id: StyleId = caller ? (bluffer ? 'wildcard' : 'detector') : bluffer ? 'bluffer' : 'straight';
+  return { id, ...STYLES[id], callShare, bluffShare };
 }
 
 export const betLabel = (bet: string | null) => (bet ? betTitle(bet) : '–');

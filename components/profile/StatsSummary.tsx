@@ -10,6 +10,7 @@ import { theme } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { formatDuration, percent, playStyle, ratio, Stats } from '@/utils/stats';
 import { Card, CardHeader, splitPercent, StatTile } from './StatCards';
+import { INFO } from './StatInfo';
 import { StyleMap } from './StyleMap';
 
 export function StatsSummary({ stats }: { stats: Stats }) {
@@ -25,12 +26,8 @@ export function StatsSummary({ stats }: { stats: Stats }) {
 
   return (
     <View style={styles.stack}>
-      <Card>
-        <CardHeader
-          icon="compass-outline"
-          label="Play style"
-          help="Up means you check more, down means you raise more. Left means your bets hold up when checked, right means they often get caught."
-        />
+      <Card info={{ ...INFO.playStyle, style: style?.id ?? null }}>
+        <CardHeader icon="compass-outline" label="Play style" />
         <View style={styles.map}>
           <StyleMap style={style} />
         </View>
@@ -43,7 +40,7 @@ export function StatsSummary({ stats }: { stats: Stats }) {
         <StatTile
           icon="trophy-outline"
           label="Win rate"
-          help="Games you won, out of the games you played to the end."
+          info={{ ...INFO.winRate, value: winRate, colors: [c.styleHonest, c.styleCheck] }}
           {...splitPercent(percent(winRate))}
           bar={{ value: winRate, from: c.styleHonest, to: c.styleCheck }}
           detail={`${stats.wins} of ${stats.games} games`}
@@ -51,7 +48,7 @@ export function StatsSummary({ stats }: { stats: Stats }) {
         <StatTile
           icon="clock-outline"
           label="Time played"
-          help="From the first deal to the end of each game you played."
+          info={INFO.timePlayed}
           value={formatDuration(stats.playMs)}
           detail={`${stats.deals} deals`}
         />
@@ -60,7 +57,7 @@ export function StatsSummary({ stats }: { stats: Stats }) {
         <StatTile
           icon="eye-outline"
           label="Liars caught"
-          help="When you checked a bet, how often it turned out to be a lie."
+          info={{ ...INFO.liarsCaught, value: caught, colors: [c.styleCheck, c.green] }}
           {...splitPercent(percent(caught))}
           bar={{ value: caught, from: c.styleCheck, to: c.green }}
           detail={`${stats.callsRight} of ${stats.calls} checks`}
@@ -68,7 +65,7 @@ export function StatsSummary({ stats }: { stats: Stats }) {
         <StatTile
           icon="shield-check-outline"
           label="Bets held"
-          help="When someone checked your bet, how often the cards were really there."
+          info={{ ...INFO.betsHeld, value: held, colors: [c.styleHonest, c.green] }}
           {...splitPercent(percent(held))}
           bar={{ value: held, from: c.styleHonest, to: c.green }}
           detail={`${stats.betsCalled - stats.bluffsCaught} of ${stats.betsCalled} checked`}

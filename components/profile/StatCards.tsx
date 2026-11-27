@@ -1,49 +1,51 @@
 /**
  * Building blocks shared by the profile summary and the statistics page.
  */
-import React, { useState } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 import { Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
 import { Icon } from 'react-native-elements';
+import { PressableScale } from '@/components/ui/Button';
 import { tabularNums, theme } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { SegmentBar } from './charts';
+import { StatInfo, StatInfoSheet } from './StatInfo';
 
-export function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
-  const styles = useStyles();
-  return <View style={[styles.card, style]}>{children}</View>;
-}
+/** Opens the explanation drawer of the card a header sits in. */
+const OpenInfo = createContext<(() => void) | null>(null);
 
 /**
- * A small icon and a muted name at the top of a card. With `help`, a question
- * mark at the end opens a short explanation under the name.
+ * A rounded panel. With `info`, tapping it (or the question mark in its
+ * header) opens a drawer that explains the numbers.
  */
-export function CardHeader({ icon, label, help }: { icon: string; label: string; help?: string }) {
+export function Card({ children, style, info }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; info?: StatInfo }) {
+  const styles = useStyles();
+  const [open, setOpen] = useState(false);
+  if (!info) return <View style={[styles.card, style]}>{children}</View>;
+  return (
+    <>
+      {/* Screen readers use the question mark button instead; the card itself stays readable. */}
+      <PressableScale style={[styles.card, style]} hoverStyle={styles.cardHover} onPress={() => setOpen(true)} accessible={false}>
+        <OpenInfo.Provider value={() => setOpen(true)}>{children}</OpenInfo.Provider>
+      </PressableScale>
+      <StatInfoSheet info={info} visible={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+/** A small icon and a muted name at the top of a card, and a question mark when the card explains itself. */
+export function CardHeader({ icon, label }: { icon: string; label: string }) {
   const styles = useStyles();
   const c = useColors();
-  const [open, setOpen] = useState(false);
+  const openInfo = useContext(OpenInfo);
   return (
-    <View>
-      <View style={styles.header}>
-        <Icon name={icon} type="material-community" size={18} color={c.textMuted} />
-        <Text style={styles.headerText} numberOfLines={1}>{label}</Text>
-        {help ? (
-          <Pressable
-            onPress={() => setOpen((v) => !v)}
-            hitSlop={12}
-            accessibilityRole="button"
-            accessibilityLabel={`What is ${label.toLowerCase()}?`}
-            accessibilityState={{ expanded: open }}
-          >
-            <Icon
-              name={open ? 'help-circle' : 'help-circle-outline'}
-              type="material-community"
-              size={18}
-              color={open ? c.textSoft : c.textFaint}
-            />
-          </Pressable>
-        ) : null}
-      </View>
-      {help && open ? <Text style={styles.help}>{help}</Text> : null}
+    <View style={styles.header}>
+      <Icon name={icon} type="material-community" size={18} color={c.textMuted} />
+      <Text style={styles.headerText} numberOfLines={1}>{label}</Text>
+      {openInfo ? (
+        <Pressable onPress={openInfo} hitSlop={12} accessibilityRole="button" accessibilityLabel={`About ${label.toLowerCase()}`}>
+          <Icon name="help-circle-outline" type="material-community" size={18} color={c.textFaint} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -56,23 +58,23 @@ export function StatTile({
   unit,
   bar,
   detail,
-  help,
+  info,
   style,
 }: {
   icon: string;
   label: string;
-  help?: string;
   value: string;
   /** Smaller text after the value, such as "%". */
   unit?: string;
   bar?: { value: number | null; from: string; to: string };
   detail?: string;
+  info?: StatInfo;
   style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles();
   return (
-    <View style={[styles.card, styles.tile, style]}>
-      <CardHeader icon={icon} label={label} help={help} />
+    <Card style={[styles.tile, style]} info={info}>
+      <CardHeader icon={icon} label={label} />
       <Text
         style={styles.tileValue}
         numberOfLines={1}
@@ -86,7 +88,7 @@ export function StatTile({
         {bar ? <SegmentBar value={bar.value} from={bar.from} to={bar.to} style={styles.tileBar} /> : null}
         {detail ? <Text style={styles.tileDetail} numberOfLines={1}>{detail}</Text> : null}
       </View>
-    </View>
+    </Card>
   );
 }
 
@@ -125,11 +127,8 @@ const useStyles = createStyles((c) => ({
     fontWeight: '500',
     color: c.textMuted,
   },
-  help: {
-    marginTop: 8,
-    fontSize: theme.font.small,
-    lineHeight: 17,
-    color: c.textSoft,
+  cardHover: {
+    backgroundColor: c.surfaceRaised,
   },
   tile: {
     flex: 1,

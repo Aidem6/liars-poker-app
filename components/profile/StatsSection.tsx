@@ -2,13 +2,14 @@
  * Every Liar's Poker number counted on this device (utils/stats.ts), shown
  * on the statistics page. The profile shows the short version (StatsSummary).
  */
-import React from 'react';
-import { Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import { tabularNums, theme } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { betLabel, favoriteBet, formatDuration, ordinal, percent, playStyle, ratio, Stats } from '@/utils/stats';
 import { ArcGauge } from './charts';
 import { Card, CardHeader, Row, splitPercent, StatTile } from './StatCards';
+import { INFO, StatInfo, StatInfoSheet } from './StatInfo';
 import { NoGames } from './StatsSummary';
 
 export function StatsSection({ stats }: { stats: Stats }) {
@@ -24,12 +25,8 @@ export function StatsSection({ stats }: { stats: Stats }) {
 
   return (
     <View style={styles.stack}>
-      <Card>
-        <CardHeader
-          icon="cards-playing-outline"
-          label="Games"
-          help="Games you played to the end. An average place of 1.0 would mean you won every one."
-        />
+      <Card info={INFO.games}>
+        <CardHeader icon="cards-playing-outline" label="Games" />
         <View style={styles.split}>
           <BigGauge value={ratio(stats.wins, stats.games)} label="Win rate" from={c.styleHonest} to={c.styleCheck} />
           <View style={styles.divider} />
@@ -57,12 +54,8 @@ export function StatsSection({ stats }: { stats: Stats }) {
         )}
       </Card>
 
-      <Card>
-        <CardHeader
-          icon="hand-back-left-outline"
-          label="Deals"
-          help="Kept cards: deals you got through without taking a card. Knockouts: players sent home by a check against you or by you."
-        />
+      <Card info={INFO.deals}>
+        <CardHeader icon="hand-back-left-outline" label="Deals" />
         <View style={styles.split}>
           <BigGauge
             value={ratio(stats.deals - stats.dealsLost, stats.deals)}
@@ -79,34 +72,35 @@ export function StatsSection({ stats }: { stats: Stats }) {
         </View>
       </Card>
 
-      <Card>
-        <CardHeader
-          icon="target"
-          label="Checks"
-          help="Check rate: how many of your moves were checks rather than bets. Liars caught: your checks that found a lie. Bets held: your bets that were there when checked."
-        />
+      <Card info={INFO.checks}>
+        <CardHeader icon="target" label="Checks" />
         <View style={styles.rings}>
-          <SmallRing value={ratio(stats.calls, moves)} label="Check rate" color={c.styleCheck} />
-          <SmallRing value={ratio(stats.callsRight, stats.calls)} label="Liars caught" color={c.green} />
-          <SmallRing value={ratio(stats.betsCalled - stats.bluffsCaught, stats.betsCalled)} label="Bets held" color={c.styleHonest} />
+          <SmallRing value={ratio(stats.calls, moves)} label="Check rate" color={c.styleCheck} info={INFO.checkRate} />
+          <SmallRing value={ratio(stats.callsRight, stats.calls)} label="Liars caught" color={c.green} info={INFO.liarsCaught} />
+          <SmallRing
+            value={ratio(stats.betsCalled - stats.bluffsCaught, stats.betsCalled)}
+            label="Bets held"
+            color={c.styleHonest}
+            info={INFO.betsHeld}
+          />
         </View>
       </Card>
 
       <View style={styles.pair}>
         <StatTile icon="fire" label="Win streak"
-          help="Games won in a row, counting up to your last game." value={String(stats.streak)} detail={`Best ${stats.bestStreak}`} />
+          info={INFO.winStreak} value={String(stats.streak)} detail={`Best ${stats.bestStreak}`} />
         <StatTile icon="clock-outline" label="Time played"
-          help="From the first deal to the end of each game you played." value={formatDuration(stats.playMs)} detail={`${stats.games} games`} />
+          info={INFO.timePlayed} value={formatDuration(stats.playMs)} detail={`${stats.games} games`} />
       </View>
       <View style={styles.pair}>
         <StatTile icon="drama-masks" label="Caught bluffing"
-          help="Times someone checked your bet and the cards were not there." value={String(stats.bluffsCaught)} detail={`${stats.betsCalled} bets checked`} />
+          info={INFO.caughtBluffing} value={String(stats.bluffsCaught)} detail={`${stats.betsCalled} bets checked`} />
         <StatTile icon="timer-sand" label="Timed out"
-          help="Turns where the clock ran out and a move was made for you." value={String(stats.timeouts)} detail="Turns the clock played" />
+          info={INFO.timedOut} value={String(stats.timeouts)} detail="Turns the clock played" />
       </View>
 
-      <Card>
-        <CardHeader icon="poker-chip" label="Bets" help="Boldest bet held: your highest bet that nobody caught." />
+      <Card info={INFO.bets}>
+        <CardHeader icon="poker-chip" label="Bets" />
         <View style={styles.betRows}>
           <Row label="Bets made" value={String(stats.bets)} />
           <Row label="Boldest bet held" value={betLabel(stats.boldestSafeBet)} />
@@ -118,7 +112,7 @@ export function StatsSection({ stats }: { stats: Stats }) {
         </View>
       </Card>
 
-      <Card>
+      <Card info={{ ...INFO.playStyle, style: style?.id ?? null }}>
         <CardHeader icon="compass-outline" label="Play style" />
         {style ? (
           <>
@@ -151,19 +145,31 @@ function BigGauge({ value, label, from, to }: { value: number | null; label: str
   );
 }
 
-function SmallRing({ value, label, color }: { value: number | null; label: string; color: string }) {
+/** One ring with its name; tapping it explains that number on its own. */
+function SmallRing({ value, label, color, info }: { value: number | null; label: string; color: string; info: StatInfo }) {
   const styles = useStyles();
+  const c = useColors();
+  const [open, setOpen] = useState(false);
   const { value: number, unit } = splitPercent(percent(value));
   return (
-    <View style={styles.ring} accessible accessibilityLabel={`${label}: ${percent(value)}`}>
-      <ArcGauge value={value} size={76} stroke={7} from={color} to={color}>
-        <Text style={styles.ringValue}>
-          {number}
-          {unit ? <Text style={styles.ringUnit}>{unit}</Text> : null}
-        </Text>
-      </ArcGauge>
-      <Text style={styles.ringLabel} numberOfLines={1}>{label}</Text>
-    </View>
+    <>
+      <Pressable
+        style={styles.ring}
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${percent(value)}`}
+        accessibilityHint="Explains this number"
+      >
+        <ArcGauge value={value} size={76} stroke={7} from={color} to={color}>
+          <Text style={styles.ringValue}>
+            {number}
+            {unit ? <Text style={styles.ringUnit}>{unit}</Text> : null}
+          </Text>
+        </ArcGauge>
+        <Text style={styles.ringLabel} numberOfLines={1}>{label}</Text>
+      </Pressable>
+      <StatInfoSheet info={{ ...info, value, colors: [c.textFaint, color] }} visible={open} onClose={() => setOpen(false)} />
+    </>
   );
 }
 
