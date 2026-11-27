@@ -32,6 +32,8 @@ interface GameDrawerContentProps {
   onOpenFeedback?: () => void;
   onOpenBugReport?: () => void;
   onOpenInstructions?: () => void;
+  /** Report or block someone at the table. */
+  onOpenReport?: () => void;
 }
 
 export default function GameDrawerContent({
@@ -53,6 +55,7 @@ export default function GameDrawerContent({
   onOpenFeedback,
   onOpenBugReport,
   onOpenInstructions,
+  onOpenReport,
 }: GameDrawerContentProps) {
   const styles = useStyles();
   const c = useColors();
@@ -281,6 +284,7 @@ export default function GameDrawerContent({
         {onOpenInstructions && row('help-outline', 'How to play', onOpenInstructions)}
         {onOpenFeedback && row('chat-bubble-outline', 'Send feedback', onOpenFeedback)}
         {onOpenBugReport && row('bug-outline', 'Report a bug', onOpenBugReport, 'material-community')}
+        {onOpenReport && row('flag-outline', 'Report a player', onOpenReport, 'material-community')}
       </ScrollView>
 
       <View style={styles.footer}>

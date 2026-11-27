@@ -29,6 +29,7 @@ import { Appear, useNewKeys } from '@/components/ui/motion';
 import { router, useFocusEffect } from 'expo-router';
 import { pb } from '../lib/pocketbase';
 import { UsernameStorage } from '@/utils/usernameStorage';
+import { nameProblem } from '@/utils/nameFilter';
 import { FeedbackModal } from '../components/feedback/FeedbackModal';
 import { rulesPromptStore } from '@/utils/tutorial';
 import { PlayingCard } from '@/components/ui/PlayingCard';
@@ -174,8 +175,9 @@ function Home() {
     }
   };
 
+  const tempNameError = nameProblem(tempUsername);
   const handleSaveUsername = async () => {
-    if (tempUsername.trim()) {
+    if (tempUsername.trim() && !tempNameError) {
       await UsernameStorage.setUsername(tempUsername.trim());
       setUsername(tempUsername.trim());
       client.setName(tempUsername.trim());
@@ -522,8 +524,13 @@ function Home() {
               autoFocus
               maxLength={20}
               onSubmitEditing={handleSaveUsername}
-              style={{ marginBottom: 16 }}
+              style={{ marginBottom: tempNameError ? 8 : 16 }}
             />
+            {tempNameError && (
+              <Text style={{ color: c.red, fontSize: 13, marginBottom: 16 }} accessibilityLiveRegion="polite">
+                {tempNameError}
+              </Text>
+            )}
             <View style={styles.modalButtons}>
               {isEditingUsername && (
                 <Button
@@ -540,7 +547,7 @@ function Home() {
               <Button
                 label={isEditingUsername ? 'Save' : 'Continue'}
                 onPress={handleSaveUsername}
-                disabled={!tempUsername.trim()}
+                disabled={!tempUsername.trim() || !!tempNameError}
                 style={{ flex: 1 }}
               />
             </View>

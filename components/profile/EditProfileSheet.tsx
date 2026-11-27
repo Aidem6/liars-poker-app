@@ -8,6 +8,7 @@ import { TextField } from '@/components/ui/TextField';
 import { elevation, theme } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { AVATAR_COLORS, AVATAR_EMOJI, Profile } from '@/utils/profileStore';
+import { nameProblem } from '@/utils/nameFilter';
 import { Avatar } from './Avatar';
 
 interface EditProfileSheetProps {
@@ -35,8 +36,9 @@ export function EditProfileSheet({ visible, name, canRename, avatar, onSave, onC
   }, [visible]);
 
   const trimmed = draftName.trim();
+  const nameError = canRename ? nameProblem(draftName) : null;
   const save = () => {
-    if (canRename && !trimmed) return;
+    if (canRename && (!trimmed || nameError)) return;
     onSave(canRename ? trimmed : name, { emoji, color });
   };
 
@@ -63,7 +65,9 @@ export function EditProfileSheet({ visible, name, canRename, avatar, onSave, onC
                   onSubmitEditing={save}
                   accessibilityLabel="Name"
                 />
-                <Text style={styles.hint}>Other players see this name at the table.</Text>
+                <Text style={[styles.hint, nameError && { color: c.red }]} accessibilityLiveRegion="polite">
+                  {nameError ?? 'Other players see this name at the table.'}
+                </Text>
               </>
             )}
 
@@ -108,7 +112,7 @@ export function EditProfileSheet({ visible, name, canRename, avatar, onSave, onC
 
             <View style={styles.buttons}>
               <Button label="Cancel" variant="secondary" onPress={onClose} style={styles.button} />
-              <Button label="Save" onPress={save} disabled={canRename && !trimmed} style={styles.button} />
+              <Button label="Save" onPress={save} disabled={canRename && (!trimmed || !!nameError)} style={styles.button} />
             </View>
           </ScrollView>
         </View>

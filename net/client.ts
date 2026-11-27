@@ -15,10 +15,11 @@
  */
 import { AppState, Platform } from 'react-native';
 import { io, Socket } from 'socket.io-client';
-import { ReactionEvent, Reply, RoomState, RoomSummary, Welcome } from './protocol';
+import { ReactionEvent, Reply, ReportReason, RoomState, RoomSummary, Welcome } from './protocol';
 import { SessionStorage } from './storage';
 import { reportError } from './errorReporter';
 import { APP_VERSION } from '../utils/appVersion';
+import { blockedStore, hideBlocked, isBlocked } from '../utils/blocking';
 
 export type ConnectionStatus = 'connected' | 'connecting' | 'reconnecting' | 'disconnected';
 
@@ -77,7 +78,23 @@ export class GameClient {
     appVersions: null,
   };
 
-  constructor(private url: string = SERVER_URL) {}
+  /** The room as the server sent it, before blocked players' names were hidden. */
+  private rawRoom: RoomState | null = null;
+
+  constructor(private url: string = SERVER_URL) {
+    // Blocking or unblocking someone shows at once, without waiting for the next state.
+    blockedStore.subscribe(() => {
+      if (this.rawRoom && this.snap.room?.room.id === this.rawRoom.room.id) {
+        this.update({ room: hideBlocked(this.rawRoom) });
+      }
+    });
+  }
+
+  /** Keep the room state, as this player should see it. */
+  private showRoom(state: RoomState): RoomState {
+    this.rawRoom = state;
+    return hideBlocked(state);
+  }
 
   // ----- store for React (useSyncExternalStore) -----------------------
 
@@ -111,6 +128,7 @@ export class GameClient {
     this.starting = true;
     this.snap = { ...this.snap, name };
     this.token = await SessionStorage.get();
+    blockedStore.load();
 
     const socket = io(this.url, {
       // Polling first, then upgrade: the most reliable start on hostile networks.
@@ -151,7 +169,8 @@ export class GameClient {
     socket.on('state', (state: RoomState) => this.onState(state));
     socket.on('rooms', (data: { rooms: RoomSummary[] }) => this.update({ rooms: data.rooms || [] }));
     socket.on('reaction', (data: ReactionEvent) => {
-      if (data?.room_id === this.snap.roomId) this.reactionListeners.forEach((listener) => listener(data));
+      if (data?.room_id !== this.snap.roomId || isBlocked(data.player_id)) return;
+      this.reactionListeners.forEach((listener) => listener(data));
     });
     socket.on('kicked', (data: { room_id: string }) => this.onRemoved(data.room_id, 'kicked'));
     socket.on('room_closed', (data: { room_id: string }) => this.onRemoved(data.room_id, 'room_closed'));
@@ -201,7 +220,7 @@ export class GameClient {
     }
     const current = this.snap.room;
     if (current && current.room.id === state.room.id && state.v < current.v) return;
-    this.update({ room: state, roomError: null, serverRoomId: state.room.id });
+    this.update({ room: this.showRoom(state), roomError: null, serverRoomId: state.room.id });
   }
 
   private onRemoved(roomId: string, reason: string) {
@@ -294,7 +313,7 @@ export class GameClient {
 
   async createRoom(): Promise<Reply<{ room_id: string }>> {
     const reply = await this.request<{ room_id: string; state: RoomState }>('create_room');
-    if (reply.ok) this.update({ roomId: reply.room_id, room: reply.state, roomError: null, serverRoomId: reply.room_id });
+    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id });
     return reply;
   }
 
@@ -317,7 +336,7 @@ export class GameClient {
   /** Start a room where only bots play, and watch it. */
   async watchBots(bots = 4): Promise<Reply<{ room_id: string }>> {
     const reply = await this.request<{ room_id: string; state: RoomState }>('watch_bots', { bots });
-    if (reply.ok) this.update({ roomId: reply.room_id, room: reply.state, roomError: null, serverRoomId: reply.room_id });
+    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id });
     return reply;
   }
 
@@ -363,6 +382,11 @@ export class GameClient {
 
   kick(playerId: string): Promise<Reply> {
     return this.request('kick', { player_id: playerId });
+  }
+
+  /** Tell the admin about someone who sat in this room. */
+  reportPlayer(playerId: string, reason: ReportReason): Promise<Reply> {
+    return this.request('report_player', { player_id: playerId, reason });
   }
 
   /**

@@ -39,6 +39,10 @@ import * as Haptics from 'expo-haptics';
 import { Icon } from 'react-native-elements';
 import { pb } from './lib/pocketbase';
 import { UsernameStorage } from '@/utils/usernameStorage';
+import { nameProblem } from '@/utils/nameFilter';
+import { blockedStore } from '@/utils/blocking';
+import { useLocalStore } from '@/utils/localStore';
+import { ReportPlayerSheet } from '../components/game/ReportPlayerSheet';
 import { PickerStyle, PickerStyleStorage, SeatStyle, SeatStyleStorage, ViewModeStorage, ViewMode } from '@/utils/viewModeStorage';
 import { useDebugLogger } from '@/hooks/useDebugLogger';
 import { FeedbackModal } from './components/feedback/FeedbackModal';
@@ -111,6 +115,9 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
   const [toasts, setToasts] = useState<Array<{ id: string; message: string }>>([]);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [showBugReportModal, setShowBugReportModal] = useState(false);
+  /** The report sheet: open for one player, or for a choice of everyone (null). */
+  const [reportFor, setReportFor] = useState<{ playerId: string | null } | null>(null);
+  const blockedList = useLocalStore(blockedStore);
   const [showInstructionsModal, setShowInstructionsModal] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   /** Our own hand per deal, so the timeline can show it after the deal ends. */
@@ -223,9 +230,10 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
 
   // ----- actions ------------------------------------------------------
 
+  const nameError = nameProblem(username);
   const submitName = async () => {
     const name = username.trim();
-    if (!name) return;
+    if (!name || nameError) return;
     haptic();
     await UsernameStorage.setUsername(name);
     client.setName(name);
@@ -334,7 +342,12 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
               onSubmitEditing={submitName}
               style={{ marginTop: 20 }}
             />
-            <Button label="Play" onPress={submitName} disabled={!username.trim()} style={{ marginTop: 12 }} />
+            {nameError && (
+              <Text style={{ color: c.red, fontSize: 13, marginTop: 8 }} accessibilityLiveRegion="polite">
+                {nameError}
+              </Text>
+            )}
+            <Button label="Play" onPress={submitName} disabled={!username.trim() || !!nameError} style={{ marginTop: 12 }} />
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -383,6 +396,22 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
         </View>
       </Appear>
     ) : null;
+
+  // Report or block other people (App Store guideline 1.2); not in Training or bot matches.
+  const canReport = !state.room.training && !state.room.autoplay;
+  const reportable = canReport
+    ? [...state.players.filter((p) => !p.is_bot), ...state.spectators]
+        .filter((p) => p.id !== state.me.id)
+        .map((p) => ({ id: p.id, name: blockedList.find((b) => b.id === p.id)?.name ?? p.name }))
+    : [];
+  const reportSheet = canReport ? (
+    <ReportPlayerSheet
+      visible={!!reportFor}
+      onClose={() => setReportFor(null)}
+      players={reportable}
+      playerId={reportFor?.playerId}
+    />
+  ) : null;
 
   // ----- waiting room -------------------------------------------------
 
@@ -439,6 +468,16 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
                     {player.id === state.room.host_id && <Text style={styles.roomTag}>Host</Text>}
                     {player.is_bot && <Text style={styles.roomTag}>Bot</Text>}
                     {!player.connected && <Text style={[styles.roomTag, { color: c.amber }]}>Away</Text>}
+                    {canReport && !isMe && !player.is_bot && (
+                      <TouchableOpacity
+                        onPress={() => setReportFor({ playerId: player.id })}
+                        hitSlop={10}
+                        accessibilityLabel={`Report ${player.name}`}
+                        style={{ marginRight: model.isHost ? 14 : 0 }}
+                      >
+                        <Icon name="flag-outline" type="material-community" size={18} color={c.textMuted} />
+                      </TouchableOpacity>
+                    )}
                     {model.isHost && !isMe && (
                       <TouchableOpacity onPress={() => kick(player.id)} hitSlop={10} accessibilityLabel={`Remove ${player.name}`}>
                         <Icon name="close" size={18} color={c.textMuted} />
@@ -524,6 +563,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
             <Button label="Leave room" variant="ghost" onPress={leave} />
           </View>
         </View>
+        {reportSheet}
       </SafeAreaView>
     );
   }
@@ -673,6 +713,14 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
             onOpenFeedback={() => setShowFeedbackModal(true)}
             onOpenBugReport={() => setShowBugReportModal(true)}
             onOpenInstructions={() => setShowInstructionsModal(true)}
+            onOpenReport={
+              canReport
+                ? () => {
+                    setIsDrawerOpen(false);
+                    setReportFor({ playerId: null });
+                  }
+                : undefined
+            }
           />
         )}
       >
@@ -856,6 +904,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
           isBugReport={true}
         />
         <InstructionsModal visible={showInstructionsModal} onClose={() => setShowInstructionsModal(false)} />
+        {reportSheet}
       </Drawer>
     </SafeAreaView>
   );

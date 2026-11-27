@@ -105,6 +105,9 @@ export interface RoomState {
   log: LogEntry[];
 }
 
+/** Why a player is reported (the server's REPORT_REASONS). */
+export type ReportReason = 'offensive_name' | 'abusive_reactions' | 'cheating' | 'other';
+
 export interface RoomSummary {
   id: string;
   name: string;
@@ -159,6 +162,9 @@ export const ERROR_TEXT: Record<string, string> = {
   player_not_found: 'That player is not here',
   bad_max_hand: 'That card limit is not possible',
   bad_reaction: 'That reaction does not exist',
+  name_not_allowed: "That name isn't allowed. Please pick another one",
+  name_locked: "Your name was set by a moderator and can't be changed",
+  already_reported: 'You already reported this player. Thanks, we are on it',
   rate_limited: 'Slow down a little',
   timeout: 'No answer from the server. Check your connection',
   offline: "You're offline",
