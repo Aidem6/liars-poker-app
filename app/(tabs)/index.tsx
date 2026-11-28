@@ -13,10 +13,12 @@ import {
   useWindowDimensions,
   KeyboardAvoidingView,
   Linking,
+  ActivityIndicator,
 } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { theme, elevation } from '@/constants/theme';
+import { theme, elevation, tabularNums } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
@@ -37,8 +39,12 @@ import { HeaderMenu } from '../components/menu/HeaderMenu';
 import { UpdateBanner } from '@/components/update/UpdateGate';
 import { ShareCardsModal } from '../components/share/ShareCardsModal';
 import { TrainingSheet } from '@/training/TrainingSheet';
-import { canContinue, trainingClient, trainingSave, TrainingMode } from '@/training/session';
+import { trainingClient, trainingSave, TrainingMode } from '@/training/session';
 import { useLocalStore } from '@/utils/localStore';
+import { Avatar } from '@/components/profile/Avatar';
+import { PressableScale } from '@/components/ui/Button';
+import { useProfile, useStats } from '@/utils/profileStore';
+import { rankOf } from '@/utils/stats';
 // @ts-ignore
 import QRCode from 'react-qr-code';
 
@@ -47,6 +53,147 @@ type DynamicRoom = RoomSummary;
 const WIDE_BREAKPOINT = 768;
 /** The lobby is a list, so it may run a little wider than the game column on big screens. */
 const WIDE_COLUMN = 600;
+const CARD_GAP = 10;
+const CARD_HEIGHT = 196;
+const TILE_HEIGHT = 112;
+const CODE_FONT = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'ui-monospace, SFMono-Regular, Menlo, monospace' });
+
+interface ModeCardProps {
+  /** A small picture made of the game's own playing cards. */
+  art: React.ReactNode;
+  title: string;
+  text: string;
+  onPress: () => void;
+  loading?: boolean;
+}
+
+/** A playing card turned by some degrees and nudged, for the little pictures on the cards. */
+function Tilted({ deg, x = 0, y = 0, children }: { deg: number; x?: number; y?: number; children: React.ReactNode }) {
+  return <View style={{ transform: [{ translateX: x }, { translateY: y }, { rotate: `${deg}deg` }] }}>{children}</View>;
+}
+
+/** Create room: a fanned hand, with the player's own card back behind. */
+function HandArt() {
+  return (
+    <View style={{ flexDirection: 'row' }}>
+      <Tilted deg={-14} x={18} y={10}>
+        <PlayingCard variant="back" size="xl" />
+      </Tilted>
+      <Tilted deg={-2} y={-2}>
+        <PlayingCard rank="K" suit="♠" size="xl" />
+      </Tilted>
+      <Tilted deg={11} x={-18} y={8}>
+        <PlayingCard rank="A" suit="♥" size="xl" />
+      </Tilted>
+    </View>
+  );
+}
+
+/** Training: one card of yours against a bot's face-down card. */
+function TrainingArt() {
+  return (
+    <View style={{ flexDirection: 'row' }}>
+      <Tilted deg={-8}>
+        <PlayingCard variant="back" size="md" />
+      </Tilted>
+      <Tilted deg={7} x={-8} y={2}>
+        <PlayingCard rank="Q" suit="♦" size="md" />
+      </Tilted>
+    </View>
+  );
+}
+
+/** Join with code: a table code, set like the one in the waiting room. */
+function CodeArt() {
+  const styles = useStyles();
+  return (
+    <View style={styles.codeChip}>
+      <Text style={styles.codeChipText}>W4K</Text>
+    </View>
+  );
+}
+
+/** Watch how bots play: three face-down hands. */
+function BotsArt() {
+  return (
+    <View style={{ flexDirection: 'row' }}>
+      <Tilted deg={-10}>
+        <PlayingCard variant="back" size="md" />
+      </Tilted>
+      <Tilted deg={0} x={-8} y={-2}>
+        <PlayingCard variant="back" size="md" />
+      </Tilted>
+      <Tilted deg={10} x={-16}>
+        <PlayingCard variant="back" size="md" />
+      </Tilted>
+    </View>
+  );
+}
+
+/**
+ * One way to play. The main one is a big card with a fanned hand and a line of
+ * text; the others are small tiles with a little card picture and a name.
+ */
+function ModeCard({ art, title, text, onPress, loading, small }: ModeCardProps & { small?: boolean }) {
+  const styles = useStyles();
+  const c = useColors();
+  return (
+    <PressableScale
+      onPress={onPress}
+      disabled={loading}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${text}`}
+      accessibilityState={{ busy: !!loading }}
+      style={small ? styles.modeTile : styles.modeCard}
+    >
+      <View
+        style={small ? styles.tileArt : styles.modeArt}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {art}
+      </View>
+      {loading && <ActivityIndicator style={small ? styles.tileSpinner : styles.modeSpinner} color={c.text} />}
+      <View style={{ flex: 1 }} />
+      <Text style={small ? styles.tileTitle : styles.modeTitle} numberOfLines={2}>
+        {title}
+      </Text>
+      {!small && (
+        <Text style={styles.modeText} numberOfLines={2}>
+          {text}
+        </Text>
+      )}
+    </PressableScale>
+  );
+}
+
+/** The rank emoji inside a ring that fills toward the next rank. */
+function RankRing({ emoji, progress, track, fill, size = 64 }: { emoji: string; progress: number; track: string; fill: string; size?: number }) {
+  const stroke = 4;
+  const r = (size - stroke) / 2;
+  const length = 2 * Math.PI * r;
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={fill}
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${length} ${length}`}
+          strokeDashoffset={length * (1 - Math.max(0.02, Math.min(1, progress)))}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </Svg>
+      <Text style={{ fontSize: size * 0.4 }}>{emoji}</Text>
+    </View>
+  );
+}
 
 function Home() {
   const styles = useStyles();
@@ -73,6 +220,9 @@ function Home() {
   /** Laptops and tablets: actions sit under the title instead of a thumb-reach footer. */
   const wide = width >= WIDE_BREAKPOINT;
   const newRooms = useNewKeys(rooms.map((room) => room.id));
+  const profile = useProfile();
+  const stats = useStats();
+  const { rank, next, progress } = rankOf(stats.wins);
 
   // Detect if user is on a mobile device using user agent
   const isMobileDevice = () => {
@@ -247,12 +397,12 @@ function Home() {
   };
 
   const renderDynamicRoom: ListRenderItem<DynamicRoom> = ({ item, index }) => {
-    const canJoinAsPlayer = item.status === 'waiting' && item.playerCount < item.maxPlayers;
-    const canSpectate = item.status === 'in_progress';
+    // Your own table (you still have a seat) reads as yours, not as one to watch.
+    const mine = item.id === net.serverRoomId;
+    const canJoinAsPlayer = mine || (item.status === 'waiting' && item.playerCount < item.maxPlayers);
+    const canSpectate = !mine && item.status === 'in_progress';
     const canJoin = canJoinAsPlayer || canSpectate;
-    const status = canJoinAsPlayer ? 'Open' : canSpectate ? 'Playing' : 'Full';
-    const first = index === 0;
-    const last = index === rooms.length - 1;
+    const status = mine ? 'Your seat' : canJoinAsPlayer ? 'Open' : canSpectate ? 'Playing' : 'Full';
 
     return (
       // A table that opens while you watch slides in; the ones already listed stay still.
@@ -260,9 +410,6 @@ function Home() {
         <Pressable
           style={(state) => [
             styles.roomRow,
-            first && styles.roomRowFirst,
-            last && styles.roomRowLast,
-            !first && styles.roomRowDivider,
             canJoin && ((state as { hovered?: boolean }).hovered || state.pressed) && styles.roomRowHover,
             !canJoin && styles.roomRowDisabled,
           ]}
@@ -287,113 +434,126 @@ function Home() {
     );
   };
 
-  const joinIcon = <MaterialIcons name="qr-code-scanner" size={17} color={c.text} />;
-  // Both footer buttons carry an icon, so neither reads as the odd one out.
-  const botsIcon = <MaterialIcons name="smart-toy" size={17} color={c.text} />;
-  const trainingIcon = <MaterialIcons name="school" size={17} color={c.text} />;
+  // Playing online is the main thing, so it gets the big card; the other three are tiles under it.
+  const modes: ModeCardProps[] = [
+    {
+      art: <HandArt />,
+      title: 'Create room',
+      text: 'Start a table, invite friends',
+      onPress: handleCreateRoom,
+      loading: isCreatingRoom,
+    },
+    {
+      art: <TrainingArt />,
+      title: 'Training',
+      text: 'You against bots, with no timer',
+      onPress: openTraining,
+    },
+    {
+      art: <CodeArt />,
+      title: 'Join with code',
+      text: "Type or scan a friend's table code",
+      onPress: openJoin,
+    },
+    {
+      art: <BotsArt />,
+      title: 'Watch how bots play',
+      text: 'See four bots play a game',
+      onPress: handleWatchBots,
+      loading: isStartingBots,
+    },
+  ];
+  const [mainMode, ...otherModes] = modes;
+
+  const header = (
+    <View>
+      <View style={[styles.header, wide && styles.headerWide]}>
+        <View style={styles.headerTop}>
+          <Pressable
+            onPress={pb.authStore.isValid ? () => router.push('/profile') : handleEditUsername}
+            style={styles.nameChip}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={
+              pb.authStore.isValid ? `Playing as ${username}. Open profile` : `Playing as ${username || 'Guest'}. Change name`
+            }
+          >
+            <Avatar emoji={profile.avatar.emoji} color={profile.avatar.color} size={32} />
+            <Text style={styles.nameText} numberOfLines={1}>{username || 'Guest'}</Text>
+            {!pb.authStore.isValid && <MaterialIcons name="edit" size={15} color={c.textMuted} />}
+          </Pressable>
+          <View style={styles.headerButtons}>
+            <TouchableOpacity
+              onPress={openHowToPlay}
+              style={styles.headerButton}
+              accessibilityRole="button"
+              accessibilityLabel="How to play"
+            >
+              <MaterialIcons name="help-outline" size={22} color={c.textMuted} />
+            </TouchableOpacity>
+            <HeaderMenu
+              onOpenInstructions={openHowToPlay}
+              onOpenFeedback={() => setShowFeedbackModal(true)}
+              onOpenShare={() => setShowShareModal(true)}
+            />
+          </View>
+        </View>
+        <UpdateBanner style={{ marginTop: theme.space.lg }} />
+
+        {/* The big number: games won, with the rank they lead to. Hidden until the first win, when 0 would only look empty. */}
+        {stats.wins > 0 && (
+          <Pressable
+            onPress={() => router.push('/profile')}
+            style={styles.hero}
+            accessibilityRole="button"
+            accessibilityLabel={`${stats.wins} ${stats.wins === 1 ? 'win' : 'wins'}. Rank ${rank.name}${
+              next ? `, ${next.wins - stats.wins} more to ${next.name}` : ''
+            }. Open profile`}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.heroNumber} numberOfLines={1} adjustsFontSizeToFit>
+                {stats.wins.toLocaleString()}
+              </Text>
+              <Text style={styles.heroLabel}>
+                {stats.wins === 1 ? 'win' : 'wins'}
+                <Text style={styles.heroLabelSoft}>
+                  {next ? `  ·  ${next.wins - stats.wins} more to ${next.name}` : `  ·  ${rank.name}`}
+                </Text>
+              </Text>
+            </View>
+            <RankRing emoji={rank.emoji} progress={progress} track={c.track} fill={c.amber} />
+          </Pressable>
+        )}
+      </View>
+
+      <View style={styles.modes}>
+        <ModeCard {...mainMode} />
+        <View style={styles.tileRow}>
+          {otherModes.map((mode) => (
+            <ModeCard key={mode.title} {...mode} small />
+          ))}
+        </View>
+      </View>
+
+      {net.status !== 'connected' && (
+        <Appear duration={200}>
+          <Text style={styles.offline} accessibilityLiveRegion="polite">
+            {net.status === 'connecting' ? 'Connecting to the server…' : 'Offline. Reconnecting…'}
+          </Text>
+        </Appear>
+      )}
+
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Open tables</Text>
+        <Text style={styles.sectionCount}>{rooms.length > 0 ? rooms.length : ''}</Text>
+      </View>
+    </View>
+  );
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle={c.scheme === 'light' ? 'dark-content' : 'light-content'} backgroundColor="transparent" translucent />
       <SafeAreaView edges={['top']} style={[styles.column, wide && styles.columnWide]}>
-        <View style={[styles.header, wide && styles.headerWide]}>
-          <View style={styles.headerTop}>
-            <Text style={styles.headerText}>Liar's Poker</Text>
-            <View style={styles.headerButtons}>
-              <TouchableOpacity
-                onPress={openHowToPlay}
-                style={styles.headerButton}
-                accessibilityRole="button"
-                accessibilityLabel="How to play"
-              >
-                <MaterialIcons name="help-outline" size={22} color={c.textMuted} />
-              </TouchableOpacity>
-              <HeaderMenu
-                onOpenInstructions={openHowToPlay}
-              onOpenFeedback={() => setShowFeedbackModal(true)}
-                onOpenShare={() => setShowShareModal(true)}
-              />
-            </View>
-          </View>
-          <View style={styles.usernameRow}>
-            <Text style={styles.subtitle}>
-              Playing as <Text style={styles.usernameText}>{username || 'Guest'}</Text>
-            </Text>
-            {!pb.authStore.isValid && (
-              <TouchableOpacity onPress={handleEditUsername} hitSlop={10}>
-                <Text style={styles.changeLink}>Change</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-          <UpdateBanner style={{ marginTop: theme.space.lg }} />
-
-          {wide && (
-            <View style={styles.actionsWide}>
-              <Button
-                label="Create room"
-                size="md"
-                onPress={handleCreateRoom}
-                loading={isCreatingRoom}
-                icon={<MaterialIcons name="add" size={18} color={c.onPrimary} />}
-                style={styles.actionWide}
-              />
-              <Button
-                label="Join with code"
-                size="md"
-                variant="secondary"
-                onPress={openJoin}
-                icon={joinIcon}
-                style={styles.actionWide}
-              />
-              <Button
-                label="Training"
-                size="md"
-                variant="secondary"
-                onPress={openTraining}
-                icon={trainingIcon}
-                style={styles.actionWide}
-              />
-              <View style={{ flex: 1 }} />
-              <Button label="Watch bots play" size="md" variant="ghost" onPress={handleWatchBots} loading={isStartingBots} />
-            </View>
-          )}
-        </View>
-
-        {canContinue(trainingGame) && (
-          <Appear from={{ translateY: -6, blur: 4 }} duration={300}>
-            <TouchableOpacity style={styles.rejoin} onPress={continueTraining} accessibilityRole="button">
-              <Text style={styles.rejoinText}>Your training game is waiting</Text>
-              <Text style={styles.rejoinAction}>Continue</Text>
-            </TouchableOpacity>
-          </Appear>
-        )}
-
-        {net.serverRoomId && (
-          <Appear from={{ translateY: -6, blur: 4 }} duration={300}>
-            <TouchableOpacity
-              style={styles.rejoin}
-              onPress={() => handleJoinRoom(net.serverRoomId!)}
-              accessibilityRole="button"
-            >
-              <Text style={styles.rejoinText}>You still have a seat at a table</Text>
-              <Text style={styles.rejoinAction}>Return</Text>
-            </TouchableOpacity>
-          </Appear>
-        )}
-
-        {net.status !== 'connected' && (
-          <Appear duration={200}>
-            <Text style={styles.offline} accessibilityLiveRegion="polite">
-              {net.status === 'connecting' ? 'Connecting to the server…' : 'Offline. Reconnecting…'}
-            </Text>
-          </Appear>
-        )}
-
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Open tables</Text>
-          <Text style={styles.sectionCount}>{rooms.length > 0 ? rooms.length : ''}</Text>
-        </View>
-
         <FlatList
           data={rooms}
           renderItem={renderDynamicRoom}
@@ -401,6 +561,7 @@ function Home() {
           style={styles.list}
           contentContainerStyle={styles.roomList}
           showsVerticalScrollIndicator={false}
+          ListHeaderComponent={header}
           ListEmptyComponent={
             <Appear duration={300} style={styles.emptyContainer}>
               <Text style={styles.emptyTitle}>No tables open</Text>
@@ -427,32 +588,6 @@ function Home() {
             ) : null
           }
         />
-
-        {!wide && (
-          <View style={styles.footer}>
-            <Button label="Create room" onPress={handleCreateRoom} loading={isCreatingRoom} />
-            <Button label="Training" size="md" variant="secondary" onPress={openTraining} icon={trainingIcon} />
-            <View style={styles.footerRow}>
-              <Button
-                label="Join with code"
-                size="md"
-                variant="secondary"
-                onPress={openJoin}
-                icon={joinIcon}
-                style={{ flex: 1 }}
-              />
-              <Button
-                label="Watch bots"
-                size="md"
-                variant="secondary"
-                onPress={handleWatchBots}
-                loading={isStartingBots}
-                icon={botsIcon}
-                style={{ flex: 1 }}
-              />
-            </View>
-          </View>
-        )}
       </SafeAreaView>
 
       <TrainingSheet
@@ -597,32 +732,11 @@ function Home() {
 }
 
 const useStyles = createStyles((c, l) => ({
-  rejoin: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginHorizontal: l.g,
-    marginBottom: theme.space.md,
-    paddingHorizontal: theme.space.lg,
-    paddingVertical: 12,
-    borderRadius: theme.radius.md,
-    backgroundColor: c.surfaceActive,
-  },
-  rejoinText: {
-    color: c.text,
-    fontSize: theme.font.body,
-    flex: 1,
-  },
-  rejoinAction: {
-    color: c.green,
-    fontSize: theme.font.body,
-    fontWeight: '600',
-  },
   offline: {
     color: c.amber,
     fontSize: theme.font.small,
     marginHorizontal: l.g,
-    marginBottom: theme.space.sm,
+    marginTop: theme.space.md,
   },
   container: {
     flex: 1,
@@ -639,22 +753,11 @@ const useStyles = createStyles((c, l) => ({
   },
   header: {
     paddingHorizontal: l.g,
-    paddingTop: theme.space.lg,
+    paddingTop: theme.space.md,
     paddingBottom: theme.space.xl,
   },
   headerWide: {
-    paddingTop: 48,
-    paddingBottom: 32,
-  },
-  actionsWide: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.space.sm,
-    marginTop: theme.space.xl,
-  },
-  actionWide: {
-    paddingLeft: 12,
-    paddingRight: 16,
+    paddingTop: 40,
   },
   headerTop: {
     flexDirection: 'row',
@@ -669,42 +772,138 @@ const useStyles = createStyles((c, l) => ({
   headerButton: {
     padding: 8,
   },
-  headerText: {
-    fontSize: theme.font.display,
-    fontWeight: '600',
-    letterSpacing: -0.6,
-    color: c.text,
-  },
-  usernameRow: {
+  nameChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginTop: 4,
+    flexShrink: 1,
+    paddingVertical: 4,
   },
-  subtitle: {
-    fontSize: theme.font.label,
-    color: c.textMuted,
-  },
-  usernameText: {
-    color: c.text,
+  nameText: {
+    fontSize: 17,
     fontWeight: '500',
+    color: c.text,
+    flexShrink: 1,
   },
-  changeLink: {
+  hero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.space.lg,
+    marginTop: 36,
+  },
+  heroNumber: {
+    fontSize: 88,
+    lineHeight: 96,
+    fontWeight: '200',
+    letterSpacing: -2,
+    color: c.text,
+    ...tabularNums,
+  },
+  heroLabel: {
     fontSize: theme.font.label,
+    fontWeight: '500',
+    color: c.text,
+    marginTop: 2,
+  },
+  heroLabelSoft: {
+    fontWeight: '400',
     color: c.textMuted,
-    textDecorationLine: 'underline',
+  },
+  modes: {
+    paddingHorizontal: l.g,
+    gap: CARD_GAP,
+  },
+  tileRow: {
+    flexDirection: 'row',
+    gap: CARD_GAP,
+  },
+  modeCard: {
+    height: CARD_HEIGHT,
+    borderRadius: theme.radius.xl,
+    overflow: 'hidden',
+    padding: 20,
+    backgroundColor: c.surface,
+    borderWidth: 1,
+    borderColor: c.hairline,
+  },
+  modeTile: {
+    flex: 1,
+    height: TILE_HEIGHT,
+    borderRadius: theme.radius.lg,
+    overflow: 'hidden',
+    padding: 14,
+    backgroundColor: c.surface,
+    borderWidth: 1,
+    borderColor: c.hairline,
+  },
+  // The fanned hand sits on the right of the big card, running off its bottom edge.
+  modeArt: {
+    position: 'absolute',
+    right: 4,
+    top: 18,
+  },
+  tileArt: {
+    height: 40,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  codeChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: theme.radius.sm,
+    backgroundColor: c.control,
+    borderWidth: 1,
+    borderColor: c.hairlineStrong,
+  },
+  codeChipText: {
+    fontSize: 16,
+    lineHeight: 20,
+    fontWeight: '700',
+    letterSpacing: 2,
+    color: c.text,
+    fontFamily: CODE_FONT,
+  },
+  tileSpinner: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
+  },
+  tileTitle: {
+    fontSize: theme.font.label,
+    lineHeight: 19,
+    fontWeight: '600',
+    color: c.text,
+  },
+  modeSpinner: {
+    position: 'absolute',
+    top: 24,
+    right: 24,
+  },
+  modeTitle: {
+    fontSize: 26,
+    fontWeight: '500',
+    letterSpacing: -0.4,
+    color: c.text,
+  },
+  modeText: {
+    fontSize: theme.font.label,
+    lineHeight: 20,
+    color: c.textMuted,
+    marginTop: 6,
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    gap: 8,
+    justifyContent: 'space-between',
     paddingHorizontal: l.g,
-    paddingBottom: 10,
+    paddingTop: 36,
+    paddingBottom: 6,
   },
   sectionTitle: {
-    fontSize: theme.font.body,
-    fontWeight: '600',
-    color: c.textMuted,
+    fontSize: 20,
+    fontWeight: '500',
+    letterSpacing: -0.2,
+    color: c.text,
   },
   sectionCount: {
     fontSize: theme.font.body,
@@ -715,7 +914,6 @@ const useStyles = createStyles((c, l) => ({
     flex: 1,
   },
   roomList: {
-    paddingHorizontal: l.g,
     paddingBottom: theme.space.xl,
     flexGrow: 1,
   },
@@ -723,30 +921,11 @@ const useStyles = createStyles((c, l) => ({
   roomRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    minHeight: 68,
+    gap: 14,
+    minHeight: 72,
     paddingVertical: 12,
-    paddingLeft: theme.space.lg,
-    paddingRight: 10,
-    backgroundColor: c.surface,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: c.hairline,
+    paddingHorizontal: l.g,
     ...(Platform.OS === 'web' ? ({ transitionProperty: 'background-color', transitionDuration: '150ms' } as object) : null),
-  },
-  roomRowFirst: {
-    borderTopWidth: 1,
-    borderTopLeftRadius: theme.radius.lg,
-    borderTopRightRadius: theme.radius.lg,
-  },
-  roomRowLast: {
-    borderBottomWidth: 1,
-    borderBottomLeftRadius: theme.radius.lg,
-    borderBottomRightRadius: theme.radius.lg,
-  },
-  roomRowDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: c.hairlineStrong,
   },
   roomRowHover: {
     backgroundColor: c.surfaceRaised,
@@ -758,7 +937,7 @@ const useStyles = createStyles((c, l) => ({
     flex: 1,
   },
   roomName: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '500',
     color: c.text,
   },
@@ -784,9 +963,11 @@ const useStyles = createStyles((c, l) => ({
   },
   emptyContainer: {
     alignItems: 'center',
-    paddingVertical: 36,
+    marginHorizontal: l.g,
+    marginTop: theme.space.sm,
+    paddingVertical: 32,
     paddingHorizontal: theme.space.xl,
-    borderRadius: theme.radius.lg,
+    borderRadius: theme.radius.xl,
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: c.hairlineStrong,
@@ -809,6 +990,7 @@ const useStyles = createStyles((c, l) => ({
     alignItems: 'center',
     gap: 16,
     marginTop: theme.space.xl,
+    paddingHorizontal: l.g,
   },
   storeLinksTitle: {
     flex: 1,
@@ -819,16 +1001,6 @@ const useStyles = createStyles((c, l) => ({
     fontSize: 13,
     color: c.text,
     textDecorationLine: 'underline',
-  },
-  footer: {
-    paddingHorizontal: l.g,
-    paddingTop: theme.space.md,
-    paddingBottom: theme.space.lg,
-    gap: theme.space.sm,
-  },
-  footerRow: {
-    flexDirection: 'row',
-    gap: theme.space.sm,
   },
   modalOverlay: {
     flex: 1,

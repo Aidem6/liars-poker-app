@@ -32,7 +32,7 @@ interface TrainingSheetProps {
 }
 
 /** One line about the saved game, e.g. "Deal 7 · 3 of 4 players left". */
-function describe(save: SavedTraining): string {
+export function describe(save: SavedTraining): string {
   const seats = save.game.seats;
   const left = seats.filter((s) => !s.out).length;
   const kind = save.options.mode === 'mini' ? 'Mini game' : 'Full game';
