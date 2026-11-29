@@ -4,7 +4,7 @@
  * looks lives here. Add an id in both places.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { GameClient } from '@/net/client';
+import type { TableClient } from '@/net/client';
 
 /** How an emoji moves while it is on screen. */
 export type EmojiMotion = 'bounce' | 'shake' | 'wobble' | 'pulse' | 'sink';
@@ -83,7 +83,7 @@ export interface ShownReaction {
  * The reaction each player in the room is showing right now, by player id.
  * Our own appear the moment we send them; the server's echo is ignored.
  */
-export function useReactions(client: GameClient, roomId: string | undefined, myId: string | undefined) {
+export function useReactions(client: TableClient, roomId: string | undefined, myId: string | undefined) {
   const [shown, setShown] = useState<Record<string, ShownReaction>>({});
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const seq = useRef(0);

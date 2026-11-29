@@ -254,15 +254,16 @@ function CodeEntry({
 
 const BOX_W = 46;
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   overlay: {
     flex: 1,
     backgroundColor: c.overlay,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: l.e(20),
   },
   sheet: {
-    width: '90%',
+    width: '100%',
     maxWidth: 380,
     borderRadius: theme.radius.xl,
     padding: 20,

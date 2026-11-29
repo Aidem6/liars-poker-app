@@ -283,7 +283,7 @@ export default function WheelColumn({ items, index, onSelect, disabled = false, 
               const opacity = compact && row !== index ? Animated.multiply(fade, open) : fade;
               return (
                 <Animated.View key={item.key} style={[styles.row, compact && styles.rowCompact, { opacity }]}>
-                  {item.node}
+                  {typeof item.node === 'function' ? item.node(ROW_H) : item.node}
                 </Animated.View>
               );
             })}

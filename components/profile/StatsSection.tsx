@@ -1,186 +1,175 @@
 /**
- * The player's Liar's Poker numbers, counted on this device (utils/stats.ts).
+ * Every Liar's Poker number counted on this device (utils/stats.ts), shown
+ * on the statistics page. The profile shows the short version (StatsSummary).
  */
-import React from 'react';
-import { Text, View } from 'react-native';
-import { router } from 'expo-router';
-import { Button } from '@/components/ui/Button';
+import React, { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import { tabularNums, theme } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
-import {
-  betLabel,
-  favoriteBet,
-  formatDuration,
-  ordinal,
-  percent,
-  playStyle,
-  ratio,
-  Stats,
-} from '@/utils/stats';
+import { betLabel, favoriteBet, formatDuration, ordinal, percent, playStyle, ratio, Stats } from '@/utils/stats';
+import { ArcGauge } from './charts';
+import { Card, CardHeader, Row, splitPercent, StatTile } from './StatCards';
+import { INFO, StatInfo, StatInfoSheet } from './StatInfo';
+import { NoGames } from './StatsSummary';
 
 export function StatsSection({ stats }: { stats: Stats }) {
   const styles = useStyles();
   const c = useColors();
 
-  if (stats.games === 0 && stats.deals === 0) {
-    return (
-      <View style={[styles.card, styles.empty]}>
-        <Text style={styles.emptyEmoji}>🃏</Text>
-        <Text style={styles.emptyTitle}>No games yet</Text>
-        <Text style={styles.emptyText}>Play a game and your numbers show up here.</Text>
-        <Button
-          label="Find a table"
-          size="md"
-          variant="secondary"
-          onPress={() => router.navigate('/')}
-          style={styles.emptyAction}
-        />
-      </View>
-    );
-  }
+  if (stats.games === 0 && stats.deals === 0) return <NoGames />;
 
   const favorite = favoriteBet(stats);
   const style = playStyle(stats);
   const avgPlace = stats.games ? stats.placeSum / stats.games : null;
+  const moves = stats.bets + stats.calls;
 
   return (
     <View style={styles.stack}>
-      <View style={[styles.card, styles.hero]}>
-        <Hero value={String(stats.games)} label="Games" />
-        <View style={styles.heroDivider} />
-        <Hero value={String(stats.wins)} label="Wins" />
-        <View style={styles.heroDivider} />
-        <Hero value={percent(ratio(stats.wins, stats.games))} label="Win rate" />
-      </View>
-
-      {stats.recent.length > 0 && (
-        <View style={styles.card}>
-          <Text style={styles.cardLabel}>Last games</Text>
-          <View style={styles.recentRow} accessibilityLabel={`Last games: ${stats.recent.map((g) => (g.won ? 'won' : ordinal(g.place))).join(', ')}`}>
-            {stats.recent.map((game, index) => (
-              <View
-                key={`${game.at}:${index}`}
-                style={[styles.pill, game.won ? { backgroundColor: c.green } : styles.pillLost]}
-              >
-                <Text style={[styles.pillText, game.won && { color: c.onPrimary }]}>
-                  {game.won ? 'W' : ordinal(game.place)}
-                </Text>
-              </View>
-            ))}
+      <Card info={INFO.games}>
+        <CardHeader icon="cards-playing-outline" label="Games" />
+        <View style={styles.split}>
+          <BigGauge value={ratio(stats.wins, stats.games)} label="Win rate" from={c.styleHonest} to={c.styleCheck} />
+          <View style={styles.divider} />
+          <View style={styles.rows}>
+            <Row label="Played" value={String(stats.games)} />
+            <Row label="Won" value={String(stats.wins)} />
+            <Row label="Average place" value={avgPlace == null ? '–' : avgPlace.toFixed(1)} last />
           </View>
         </View>
-      )}
+        {stats.recent.length > 0 && (
+          <View
+            style={styles.recent}
+            accessible
+            accessibilityLabel={`Last games: ${stats.recent.map((g) => (g.won ? 'won' : ordinal(g.place))).join(', ')}`}
+          >
+            <Text style={styles.recentLabel}>Last games</Text>
+            <View style={styles.recentRow}>
+              {stats.recent.map((game, index) => (
+                <View key={`${game.at}:${index}`} style={[styles.pill, game.won ? { backgroundColor: c.green } : styles.pillLost]}>
+                  <Text style={[styles.pillText, game.won && { color: c.onPrimary }]}>{game.won ? 'W' : ordinal(game.place)}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+      </Card>
 
-      <View style={styles.grid}>
-        <Tile emoji="🔥" value={String(stats.streak)} label="Win streak" detail={`Best ${stats.bestStreak}`} />
-        <Tile
-          emoji="🥇"
-          value={avgPlace == null ? '–' : avgPlace.toFixed(1)}
-          label="Average place"
-          detail="1.0 means you always win"
-        />
-        <Tile
-          emoji="🕵️"
-          value={percent(ratio(stats.callsRight, stats.calls))}
-          label="Liars caught"
-          detail={`${stats.callsRight} of ${stats.calls} checks`}
-        />
-        <Tile
-          emoji="🤥"
-          value={String(stats.bluffsCaught)}
-          label="Caught bluffing"
-          detail={`${stats.betsCalled} of your bets checked`}
-        />
-        <Tile emoji="💥" value={String(stats.knockouts)} label="Knockouts" detail="Players you sent home" />
-        <Tile
-          emoji="📉"
-          value={String(stats.dealsLost)}
-          label="Deals lost"
-          detail={`of ${stats.deals} played`}
-        />
-        <Tile emoji="⏱️" value={formatDuration(stats.playMs)} label="Time played" />
-        <Tile emoji="💤" value={String(stats.timeouts)} label="Timed out" detail="Turns the clock played" />
+      <Card info={INFO.deals}>
+        <CardHeader icon="hand-back-left-outline" label="Deals" />
+        <View style={styles.split}>
+          <BigGauge
+            value={ratio(stats.deals - stats.dealsLost, stats.deals)}
+            label="Kept cards"
+            from={c.styleRaise}
+            to={c.green}
+          />
+          <View style={styles.divider} />
+          <View style={styles.rows}>
+            <Row label="Played" value={String(stats.deals)} />
+            <Row label="Lost" value={String(stats.dealsLost)} />
+            <Row label="Knockouts" value={String(stats.knockouts)} last />
+          </View>
+        </View>
+      </Card>
+
+      <Card info={INFO.checks}>
+        <CardHeader icon="target" label="Checks" />
+        <View style={styles.rings}>
+          <SmallRing value={ratio(stats.calls, moves)} label="Check rate" color={c.styleCheck} info={INFO.checkRate} />
+          <SmallRing value={ratio(stats.callsRight, stats.calls)} label="Liars caught" color={c.green} info={INFO.liarsCaught} />
+          <SmallRing
+            value={ratio(stats.betsCalled - stats.bluffsCaught, stats.betsCalled)}
+            label="Bets held"
+            color={c.styleHonest}
+            info={INFO.betsHeld}
+          />
+        </View>
+      </Card>
+
+      <View style={styles.pair}>
+        <StatTile icon="fire" label="Win streak"
+          info={INFO.winStreak} value={String(stats.streak)} detail={`Best ${stats.bestStreak}`} />
+        <StatTile icon="clock-outline" label="Time played"
+          info={INFO.timePlayed} value={formatDuration(stats.playMs)} detail={`${stats.games} games`} />
+      </View>
+      <View style={styles.pair}>
+        <StatTile icon="drama-masks" label="Caught bluffing"
+          info={INFO.caughtBluffing} value={String(stats.bluffsCaught)} detail={`${stats.betsCalled} bets checked`} />
+        <StatTile icon="timer-sand" label="Timed out"
+          info={INFO.timedOut} value={String(stats.timeouts)} detail="Turns the clock played" />
       </View>
 
-      <WideTile
-        emoji="🚀"
-        label="Boldest bet"
-        value={betLabel(stats.boldestSafeBet)}
-        note="Highest bet nobody caught"
-      />
-      <WideTile
-        emoji="⭐"
-        label="Favourite bet"
-        value={betLabel(favorite)}
-        detail={favorite ? `${stats.betCounts[favorite]}×` : undefined}
-      />
+      <Card info={INFO.bets}>
+        <CardHeader icon="poker-chip" label="Bets" />
+        <View style={styles.betRows}>
+          <Row label="Bets made" value={String(stats.bets)} />
+          <Row label="Boldest bet held" value={betLabel(stats.boldestSafeBet)} />
+          <Row
+            label="Favourite bet"
+            value={favorite ? `${betLabel(favorite)} · ${stats.betCounts[favorite]}×` : '–'}
+            last
+          />
+        </View>
+      </Card>
 
-      <View style={styles.card}>
-        <Text style={styles.cardLabel}>Play style</Text>
+      <Card info={{ ...INFO.playStyle, style: style?.id ?? null }}>
+        <CardHeader icon="compass-outline" label="Play style" />
         {style ? (
           <>
             <Text style={styles.styleTitle}>{style.title}</Text>
             <Text style={styles.styleBlurb}>{style.blurb}</Text>
-            <Meter left="Raiser" right="Caller" value={style.callShare} />
-            <Meter left="Honest" right="Bluffer" value={style.bluffShare} />
+            <Meter left="Raises" right="Checks" value={style.callShare} />
+            <Meter left="Honest" right="Bluffs" value={style.bluffShare} />
           </>
         ) : (
           <Text style={styles.styleBlurb}>Play a few more games to find out what kind of liar you are.</Text>
         )}
-      </View>
+      </Card>
     </View>
   );
 }
 
-function Hero({ value, label }: { value: string; label: string }) {
+function BigGauge({ value, label, from, to }: { value: number | null; label: string; from: string; to: string }) {
   const styles = useStyles();
+  const { value: number, unit } = splitPercent(percent(value));
   return (
-    <View style={styles.heroItem} accessible accessibilityLabel={`${label}: ${value}`}>
-      <Text style={styles.heroValue}>{value}</Text>
-      <Text style={styles.heroLabel}>{label}</Text>
+    <View style={styles.gaugeBox} accessible accessibilityLabel={`${label}: ${percent(value)}`}>
+      <ArcGauge value={value} size={136} stroke={11} from={from} to={to} segments={4}>
+        <Text style={styles.gaugeValue}>
+          {number}
+          {unit ? <Text style={styles.gaugeUnit}>{unit}</Text> : null}
+        </Text>
+        <Text style={styles.gaugeLabel}>{label}</Text>
+      </ArcGauge>
     </View>
   );
 }
 
-function Tile({ emoji, value, label, detail }: { emoji: string; value: string; label: string; detail?: string }) {
+/** One ring with its name; tapping it explains that number on its own. */
+function SmallRing({ value, label, color, info }: { value: number | null; label: string; color: string; info: StatInfo }) {
   const styles = useStyles();
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const { value: number, unit } = splitPercent(percent(value));
   return (
-    <View style={[styles.card, styles.tile]} accessible accessibilityLabel={`${label}: ${value}${detail ? `, ${detail}` : ''}`}>
-      <Text style={styles.tileEmoji}>{emoji}</Text>
-      <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </Text>
-      <Text style={styles.tileLabel} numberOfLines={1}>{label}</Text>
-      {detail ? <Text style={styles.tileDetail} numberOfLines={1}>{detail}</Text> : null}
-    </View>
-  );
-}
-
-function WideTile({
-  emoji,
-  label,
-  value,
-  detail,
-  note,
-}: {
-  emoji: string;
-  label: string;
-  value: string;
-  detail?: string;
-  /** Small line under the value. */
-  note?: string;
-}) {
-  const styles = useStyles();
-  return (
-    <View style={[styles.card, styles.wide]} accessible accessibilityLabel={`${label}: ${value}`}>
-      <Text style={styles.tileEmoji}>{emoji}</Text>
-      <View style={styles.wideText}>
-        <Text style={styles.tileLabel}>{label}</Text>
-        <Text style={styles.wideValue} numberOfLines={2}>{value}</Text>
-        {note ? <Text style={styles.tileDetail}>{note}</Text> : null}
-      </View>
-      {detail ? <Text style={styles.wideDetail}>{detail}</Text> : null}
-    </View>
+    <>
+      <Pressable
+        style={styles.ring}
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${percent(value)}`}
+        accessibilityHint="Explains this number"
+      >
+        <ArcGauge value={value} size={76} stroke={7} from={color} to={color}>
+          <Text style={styles.ringValue}>
+            {number}
+            {unit ? <Text style={styles.ringUnit}>{unit}</Text> : null}
+          </Text>
+        </ArcGauge>
+        <Text style={styles.ringLabel} numberOfLines={1}>{label}</Text>
+      </Pressable>
+      <StatInfoSheet info={{ ...info, value, colors: [c.textFaint, color] }} visible={open} onClose={() => setOpen(false)} />
+    </>
   );
 }
 
@@ -203,69 +192,61 @@ function Meter({ left, right, value }: { left: string; right: string; value: num
 
 const useStyles = createStyles((c) => ({
   stack: {
-    gap: 10,
+    gap: 12,
   },
-  card: {
-    backgroundColor: c.surface,
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderColor: c.hairline,
-    padding: 14,
+  pair: {
+    flexDirection: 'row',
+    gap: 12,
   },
-  cardLabel: {
-    fontSize: theme.font.small,
-    fontWeight: '600',
-    color: c.textMuted,
-    marginBottom: 10,
-  },
-  empty: {
-    alignItems: 'center',
-    paddingVertical: 28,
-  },
-  emptyEmoji: {
-    fontSize: 34,
-    lineHeight: 42,
-    marginBottom: 8,
-  },
-  emptyTitle: {
-    fontSize: theme.font.label,
-    fontWeight: '600',
-    color: c.text,
-  },
-  emptyText: {
-    marginTop: 4,
-    fontSize: theme.font.body,
-    color: c.textMuted,
-    textAlign: 'center',
-  },
-  emptyAction: {
-    marginTop: 16,
-    paddingHorizontal: 20,
-  },
-  hero: {
+  split: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 16,
+    marginTop: 12,
   },
-  heroItem: {
-    flex: 1,
+  gaugeBox: {
+    width: 148,
     alignItems: 'center',
   },
-  heroDivider: {
-    width: 1,
-    alignSelf: 'stretch',
-    backgroundColor: c.hairline,
-  },
-  heroValue: {
-    fontSize: 26,
-    fontWeight: '700',
+  gaugeValue: {
+    fontSize: 38,
+    lineHeight: 44,
+    fontWeight: '600',
+    letterSpacing: -0.5,
     color: c.text,
     ...tabularNums,
   },
-  heroLabel: {
-    marginTop: 2,
+  gaugeUnit: {
+    fontSize: 18,
+    letterSpacing: 0,
+    color: c.textSoft,
+  },
+  gaugeLabel: {
     fontSize: theme.font.small,
     color: c.textMuted,
+  },
+  divider: {
+    width: 1,
+    alignSelf: 'stretch',
+    marginHorizontal: 16,
+    backgroundColor: c.hairline,
+  },
+  rows: {
+    flex: 1,
+    minWidth: 0,
+  },
+  betRows: {
+    marginTop: 4,
+  },
+  recent: {
+    marginTop: 16,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: c.hairline,
+  },
+  recentLabel: {
+    fontSize: theme.font.small,
+    color: c.textMuted,
+    marginBottom: 8,
   },
   recentRow: {
     flexDirection: 'row',
@@ -289,58 +270,31 @@ const useStyles = createStyles((c) => ({
     color: c.textSoft,
     ...tabularNums,
   },
-  grid: {
+  rings: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 10,
+    justifyContent: 'space-around',
+    marginTop: 16,
   },
-  tile: {
-    width: '48.6%',
+  ring: {
+    alignItems: 'center',
+    gap: 6,
   },
-  tileEmoji: {
-    fontSize: 20,
-    lineHeight: 26,
-  },
-  tileValue: {
-    marginTop: 6,
-    fontSize: 22,
-    fontWeight: '700',
+  ringValue: {
+    fontSize: 18,
+    fontWeight: '600',
     color: c.text,
     ...tabularNums,
   },
-  tileLabel: {
-    marginTop: 1,
-    fontSize: theme.font.body,
-    fontWeight: '500',
-    color: c.text,
+  ringUnit: {
+    fontSize: 12,
+    color: c.textSoft,
   },
-  tileDetail: {
-    marginTop: 2,
+  ringLabel: {
     fontSize: theme.font.small,
     color: c.textMuted,
   },
-  wide: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  wideText: {
-    flex: 1,
-  },
-  wideValue: {
-    marginTop: 2,
-    fontSize: theme.font.label,
-    fontWeight: '600',
-    color: c.text,
-  },
-  wideDetail: {
-    fontSize: theme.font.body,
-    fontWeight: '600',
-    color: c.textMuted,
-    ...tabularNums,
-  },
   styleTitle: {
+    marginTop: 12,
     fontSize: 20,
     fontWeight: '700',
     color: c.text,

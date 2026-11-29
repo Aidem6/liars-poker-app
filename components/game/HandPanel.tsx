@@ -102,12 +102,12 @@ export default function HandPanel({
   );
 }
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   container: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 16,
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingTop: 10,
     minHeight: 64,
   },

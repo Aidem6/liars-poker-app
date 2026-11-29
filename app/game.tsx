@@ -19,7 +19,6 @@ import TurnTimeoutTimer from '../components/game/TurnTimeoutTimer';
 import TableView from '../components/game/TableView';
 import BetPicker from '../components/game/BetPicker';
 import BetSelect from '../components/game/BetSelect';
-import CountdownButton from '../components/game/CountdownButton';
 import HandPanel from '../components/game/HandPanel';
 import InviteCard from '../components/game/InviteCard';
 import ReactionBubble from '../components/game/ReactionBubble';
@@ -32,7 +31,7 @@ import { TextField } from '../components/ui/TextField';
 import { theme, tabularNums, elevation } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { betShort, betTitle, figures } from '@/utils/bets';
-import { useClientState, useGameClient } from '../socket';
+import { useTableClient, useTableState } from '../socket';
 import { errorText } from '../net/protocol';
 import { namesOf, tableModel, timelineEvents } from '../net/view';
 import { router, useNavigation, useLocalSearchParams } from 'expo-router';
@@ -40,6 +39,10 @@ import * as Haptics from 'expo-haptics';
 import { Icon } from 'react-native-elements';
 import { pb } from './lib/pocketbase';
 import { UsernameStorage } from '@/utils/usernameStorage';
+import { nameProblem } from '@/utils/nameFilter';
+import { blockedStore } from '@/utils/blocking';
+import { useLocalStore } from '@/utils/localStore';
+import { ReportPlayerSheet } from '../components/game/ReportPlayerSheet';
 import { PickerStyle, PickerStyleStorage, SeatStyle, SeatStyleStorage, ViewModeStorage, ViewMode } from '@/utils/viewModeStorage';
 import { useDebugLogger } from '@/hooks/useDebugLogger';
 import { FeedbackModal } from './components/feedback/FeedbackModal';
@@ -82,17 +85,18 @@ function useSecondsLeft(deadline: number | null): number | null {
   return deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000));
 }
 
-function Game(): JSX.Element {
+/** A room on the server, or with `roomId` given, the table a provider above supplies (Training). */
+export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Element {
   const styles = useStyles();
   const c = useColors();
   const { width } = useWindowDimensions();
   const isTabletOrDesktop = width >= TABLET_BREAKPOINT;
   const navigation = useNavigation();
   const { roomId: roomParam } = useLocalSearchParams<{ roomId?: string }>();
-  const roomId = typeof roomParam === 'string' ? roomParam.toUpperCase() : undefined;
+  const roomId = fixedRoomId ?? (typeof roomParam === 'string' ? roomParam.toUpperCase() : undefined);
 
-  const client = useGameClient();
-  const net = useClientState();
+  const client = useTableClient();
+  const net = useTableState();
   const debugLogger = useDebugLogger();
 
   const [username, setUsername] = useState(net.name);
@@ -111,6 +115,9 @@ function Game(): JSX.Element {
   const [toasts, setToasts] = useState<Array<{ id: string; message: string }>>([]);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [showBugReportModal, setShowBugReportModal] = useState(false);
+  /** The report sheet: open for one player, or for a choice of everyone (null). */
+  const [reportFor, setReportFor] = useState<{ playerId: string | null } | null>(null);
+  const blockedList = useLocalStore(blockedStore);
   const [showInstructionsModal, setShowInstructionsModal] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   /** Our own hand per deal, so the timeline can show it after the deal ends. */
@@ -223,9 +230,10 @@ function Game(): JSX.Element {
 
   // ----- actions ------------------------------------------------------
 
+  const nameError = nameProblem(username);
   const submitName = async () => {
     const name = username.trim();
-    if (!name) return;
+    if (!name || nameError) return;
     haptic();
     await UsernameStorage.setUsername(name);
     client.setName(name);
@@ -255,6 +263,13 @@ function Game(): JSX.Element {
     haptic();
     setIsDrawerOpen(false);
     client.leaveRoom();
+    goToLobby();
+  };
+
+  /** Training only: back home with the game kept for later. */
+  const backHome = () => {
+    haptic();
+    setIsDrawerOpen(false);
     goToLobby();
   };
 
@@ -327,7 +342,12 @@ function Game(): JSX.Element {
               onSubmitEditing={submitName}
               style={{ marginTop: 20 }}
             />
-            <Button label="Play" onPress={submitName} disabled={!username.trim()} style={{ marginTop: 12 }} />
+            {nameError && (
+              <Text style={{ color: c.red, fontSize: 13, marginTop: 8 }} accessibilityLiveRegion="polite">
+                {nameError}
+              </Text>
+            )}
+            <Button label="Play" onPress={submitName} disabled={!username.trim() || !!nameError} style={{ marginTop: 12 }} />
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -376,6 +396,22 @@ function Game(): JSX.Element {
         </View>
       </Appear>
     ) : null;
+
+  // Report or block other people (App Store guideline 1.2); not in Training or bot matches.
+  const canReport = !state.room.training && !state.room.autoplay;
+  const reportable = canReport
+    ? [...state.players.filter((p) => !p.is_bot), ...state.spectators]
+        .filter((p) => p.id !== state.me.id)
+        .map((p) => ({ id: p.id, name: blockedList.find((b) => b.id === p.id)?.name ?? p.name }))
+    : [];
+  const reportSheet = canReport ? (
+    <ReportPlayerSheet
+      visible={!!reportFor}
+      onClose={() => setReportFor(null)}
+      players={reportable}
+      playerId={reportFor?.playerId}
+    />
+  ) : null;
 
   // ----- waiting room -------------------------------------------------
 
@@ -432,6 +468,16 @@ function Game(): JSX.Element {
                     {player.id === state.room.host_id && <Text style={styles.roomTag}>Host</Text>}
                     {player.is_bot && <Text style={styles.roomTag}>Bot</Text>}
                     {!player.connected && <Text style={[styles.roomTag, { color: c.amber }]}>Away</Text>}
+                    {canReport && !isMe && !player.is_bot && (
+                      <TouchableOpacity
+                        onPress={() => setReportFor({ playerId: player.id })}
+                        hitSlop={10}
+                        accessibilityLabel={`Report ${player.name}`}
+                        style={{ marginRight: model.isHost ? 14 : 0 }}
+                      >
+                        <Icon name="flag-outline" type="material-community" size={18} color={c.textMuted} />
+                      </TouchableOpacity>
+                    )}
                     {model.isHost && !isMe && (
                       <TouchableOpacity onPress={() => kick(player.id)} hitSlop={10} accessibilityLabel={`Remove ${player.name}`}>
                         <Icon name="close" size={18} color={c.textMuted} />
@@ -517,6 +563,7 @@ function Game(): JSX.Element {
             <Button label="Leave room" variant="ghost" onPress={leave} />
           </View>
         </View>
+        {reportSheet}
       </SafeAreaView>
     );
   }
@@ -589,19 +636,40 @@ function Game(): JSX.Element {
     const short = betShort(betFigure);
     betLabel = long.length <= 22 ? `Bet ${long}` : `Bet ${short.charAt(0).toLowerCase()}${short.slice(1)}`;
   }
-  // In the experimental view the button also carries the clock, so off your turn it says whose clock it is.
-  if (displayMode === 'experimental' && !isMyTurn && turnPlayer) betLabel = `${turnPlayer.name}'s turn`;
   if (net.sending) betLabel = 'Sending…';
 
   const deadline = game?.deadline ? client.toLocalTime(game.deadline) : null;
   const showTimer = !!deadline && game?.phase === 'betting';
-  /** The trial table: smaller hand, bet dropdowns, the timer in the bet button and the card limit up top. */
+  /** The trial table: smaller hand, bet dropdowns and the card limit up top. */
   const experimental = displayMode === 'experimental';
   const canAct = !watching && !iAmOut && !finished;
+  /** The hand list goes under the Check and Bet buttons instead of above them. */
+  const pickerBelow = usesSelects && pickerStyle === 'list';
+  const betPicker = (
+    <View style={[styles.picker, experimental && styles.pickerRaised, pickerBelow && styles.pickerBelow]}>
+      {usesSelects ? (
+        <BetSelect
+          onChange={setSelectFigure}
+          firstAvailableFigure={model.firstAvailableFigure}
+          disabled={!isMyTurn}
+          variant={pickerStyle}
+        />
+      ) : (
+        <BetPicker
+          chooseFigure={chooseFigure}
+          firstAvailableFigure={model.firstAvailableFigure}
+          activeFigure={activeFigure}
+          disabled={!isMyTurn}
+        />
+      )}
+    </View>
+  );
   const readyCount = game ? players.filter((p) => p.is_active && game.ready_ids.includes(p.id)).length : 0;
   const names = namesOf(state);
+  /** A Training game on this phone: no connection to show and nobody to react to. */
+  const training = !!state.room.training;
   // Bot matches have nobody to react to.
-  const canReact = !state.room.autoplay;
+  const canReact = !state.room.autoplay && !training;
   const myReaction = reactions.shown[state.me.id];
   // Reactions from people without a seat on screen (spectators; everyone in the timeline view).
   const seatedOnTable = new Set(displayMode === 'timeline' ? [] : opponents.map((p) => p.id));
@@ -632,6 +700,8 @@ function Game(): JSX.Element {
             currentRoomId={state.room.id}
             onLeaveRoom={leave}
             onDeleteRoom={leave}
+            leaveLabel={training ? 'End game' : undefined}
+            onBack={training ? backHome : undefined}
             displayMode={displayMode}
             onDisplayModeChange={changeDisplayMode}
             pickerStyle={pickerStyle}
@@ -643,6 +713,14 @@ function Game(): JSX.Element {
             onOpenFeedback={() => setShowFeedbackModal(true)}
             onOpenBugReport={() => setShowBugReportModal(true)}
             onOpenInstructions={() => setShowInstructionsModal(true)}
+            onOpenReport={
+              canReport
+                ? () => {
+                    setIsDrawerOpen(false);
+                    setReportFor({ playerId: null });
+                  }
+                : undefined
+            }
           />
         )}
       >
@@ -679,7 +757,7 @@ function Game(): JSX.Element {
               </Text>
             </View>
             <View style={[styles.topBarSide, styles.topBarRight]}>
-              <ConnectionStatusIndicator status={net.status} latency={net.latency} />
+              {!training && <ConnectionStatusIndicator status={net.status} latency={net.latency} />}
               <TouchableOpacity onPress={() => setShowInstructionsModal(true)} hitSlop={12} accessibilityLabel="How to play">
                 <Icon name="help-outline" size={22} color={c.textMuted} />
               </TouchableOpacity>
@@ -735,7 +813,7 @@ function Game(): JSX.Element {
             dealKey={game?.deal_no}
             size={experimental ? 'lg' : 'xl'}
           >
-            {showTimer && !experimental && (
+            {showTimer && (
               <TurnTimeoutTimer deadline={deadline!} totalSeconds={game!.turn_seconds} isMyTurn={isMyTurn} />
             )}
           </HandPanel>
@@ -745,27 +823,9 @@ function Game(): JSX.Element {
           </View>
 
           {/* Bet picker and actions */}
-          {canAct && !waitingForReady && (
-            <View style={[styles.picker, experimental && styles.pickerRaised]}>
-              {usesSelects ? (
-                <BetSelect
-                  onChange={setSelectFigure}
-                  firstAvailableFigure={model.firstAvailableFigure}
-                  disabled={!isMyTurn}
-                  variant={pickerStyle}
-                />
-              ) : (
-                <BetPicker
-                  chooseFigure={chooseFigure}
-                  firstAvailableFigure={model.firstAvailableFigure}
-                  activeFigure={activeFigure}
-                  disabled={!isMyTurn}
-                />
-              )}
-            </View>
-          )}
+          {canAct && !waitingForReady && !pickerBelow && betPicker}
 
-          <View style={styles.actions}>
+          <View style={[styles.actions, pickerBelow && styles.actionsAbovePicker]}>
             {canReact && <ReactionButton open={reactionsOpen} onPress={toggleReactions} />}
             {finished ? (
               <>
@@ -806,26 +866,18 @@ function Game(): JSX.Element {
                   disabled={!isMyTurn || !game?.last_bet || net.sending}
                   style={{ flex: 1 }}
                 />
-                {experimental ? (
-                  <CountdownButton
-                    label={betLabel}
-                    onPress={placeBet}
-                    // Never dimmed: the selects always hold a legal bet, and the draining fill is the clock.
-                    deadline={showTimer ? deadline : null}
-                    totalSeconds={game?.turn_seconds ?? 0}
-                    style={{ flex: 1.7 }}
-                  />
-                ) : (
-                  <Button
-                    label={betLabel}
-                    onPress={placeBet}
-                    dimmed={!isMyTurn || !activeFigure || net.sending}
-                    style={{ flex: 1.7 }}
-                  />
-                )}
+                <Button
+                  label={betLabel}
+                  onPress={placeBet}
+                  dimmed={!isMyTurn || !betFigure || net.sending}
+                  style={{ flex: 1.7 }}
+                />
               </>
             )}
           </View>
+
+          {/* The hand list sits under the buttons, nearest the thumb. */}
+          {canAct && !waitingForReady && pickerBelow && betPicker}
 
           {canReact && (
             <ReactionPanel open={reactionsOpen} onPick={sendReaction} onClose={() => setReactionsOpen(false)} />
@@ -852,12 +904,13 @@ function Game(): JSX.Element {
           isBugReport={true}
         />
         <InstructionsModal visible={showInstructionsModal} onClose={() => setShowInstructionsModal(false)} />
+        {reportSheet}
       </Drawer>
     </SafeAreaView>
   );
 }
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   screen: {
     flex: 1,
     backgroundColor: c.bg,
@@ -912,9 +965,9 @@ const useStyles = createStyles((c) => ({
     marginTop: 6,
   },
   // Waiting room
-  // Waiting-room side margins are 16, like Home, so the title, invite card, list and buttons share one edge.
+  // Waiting-room side margins follow the player's side margin setting, like Home, so the title, invite card, list and buttons share one edge.
   roomHeader: {
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingTop: theme.space.xl,
     paddingBottom: theme.space.lg,
   },
@@ -930,11 +983,11 @@ const useStyles = createStyles((c) => ({
     marginTop: 4,
   },
   invite: {
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingBottom: theme.space.lg,
   },
   roomList: {
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingBottom: theme.space.lg,
   },
   roomRow: {
@@ -977,7 +1030,7 @@ const useStyles = createStyles((c) => ({
     color: c.textMuted,
   },
   roomFooter: {
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingTop: theme.space.md,
     paddingBottom: theme.space.lg,
     gap: 8,
@@ -1025,7 +1078,7 @@ const useStyles = createStyles((c) => ({
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingTop: 10,
     paddingBottom: 6,
   },
@@ -1061,16 +1114,23 @@ const useStyles = createStyles((c) => ({
     zIndex: 10,
     elevation: 10,
   },
+  pickerBelow: {
+    paddingTop: 0,
+    paddingBottom: 12,
+  },
   actions: {
     flexDirection: 'row',
     gap: 8,
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingTop: 12,
     paddingBottom: 12,
   },
+  actionsAbovePicker: {
+    paddingBottom: 10,
+  },
   myReaction: {
     position: 'absolute',
-    left: theme.space.lg,
+    left: l.g,
     bottom: '100%',
     marginBottom: -6,
     zIndex: 5,
@@ -1078,7 +1138,7 @@ const useStyles = createStyles((c) => ({
   looseReactions: {
     position: 'absolute',
     top: theme.space.sm,
-    right: theme.space.lg,
+    right: l.g,
     alignItems: 'flex-end',
     gap: 6,
   },

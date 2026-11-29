@@ -20,6 +20,7 @@ import { Text } from 'react-native';
 import { installGlobalErrorReporting, reportError } from '../net/errorReporter';
 import { Button } from '@/components/ui/Button';
 import type { ErrorBoundaryProps } from 'expo-router';
+import { UpdateGate } from '@/components/update/UpdateGate';
 
 installGlobalErrorReporting();
 
@@ -110,9 +111,12 @@ function RootNavigator() {
             {/* Profile pages: what the player picks for the table. */}
             <Stack.Screen name="emotes" options={{ title: 'Emotes', ...subpageOptions }} />
             <Stack.Screen name="cards" options={{ title: 'Cards', ...subpageOptions }} />
+            <Stack.Screen name="stats" options={{ title: 'Statistics', ...subpageOptions }} />
             <Stack.Screen name="how-to-play" options={{ headerShown: false, title: 'How to play' }} />
+            <Stack.Screen name="training" options={{ headerShown: false, title: 'Training' }} />
             <Stack.Screen name="+not-found" />
           </Stack>
+          <UpdateGate />
           <StatusBar style={isLightMode ? 'dark' : 'light'} translucent backgroundColor="transparent" />
         </ThemeProvider>
       </SocketProvider>

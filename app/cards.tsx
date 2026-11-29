@@ -130,13 +130,14 @@ export default function CardsScreen() {
   }
 }
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   page: {
     flex: 1,
     backgroundColor: c.bg,
   },
   scroll: {
     padding: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingBottom: 40,
   },
   column: {

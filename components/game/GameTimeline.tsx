@@ -92,7 +92,7 @@ export default function GameTimeline({ events, playerNames = {}, myUserId, myUse
   );
 }
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   container: {
     flex: 1,
   },
@@ -100,7 +100,7 @@ const useStyles = createStyles((c) => ({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: l.g,
     paddingBottom: 16,
   },
   emptyContainer: {

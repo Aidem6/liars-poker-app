@@ -3,13 +3,13 @@
  * emotes and cards, and the statistics are all saved on this device.
  */
 import React, { useCallback, useState } from 'react';
-import { Alert, Platform, ScrollView, StatusBar, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StatusBar, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { Icon } from 'react-native-elements';
 import { Avatar } from '@/components/profile/Avatar';
 import { EditProfileSheet } from '@/components/profile/EditProfileSheet';
-import { StatsSection } from '@/components/profile/StatsSection';
+import { StatsSummary } from '@/components/profile/StatsSummary';
 import { PressableScale } from '@/components/ui/Button';
 import PlayingCard from '@/components/ui/PlayingCard';
 import { CARD_BACKS } from '@/components/ui/CardBack';
@@ -17,22 +17,11 @@ import { EMOJI, findReaction } from '@/components/game/reactions';
 import { theme, tabularNums } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { UsernameStorage } from '@/utils/usernameStorage';
-import { resetStats, updateProfile, useProfile, useStats } from '@/utils/profileStore';
+import { updateProfile, useProfile, useStats } from '@/utils/profileStore';
 import { rankOf } from '@/utils/stats';
 import { useGameClient } from '@/socket';
 import { pb } from '../lib/pocketbase';
 import { FeedbackButton } from '../components/feedback/FeedbackButton';
-
-function confirm(title: string, message: string, action: string, onConfirm: () => void) {
-  if (Platform.OS === 'web') {
-    if (window.confirm(`${title}\n\n${message}`)) onConfirm();
-    return;
-  }
-  Alert.alert(title, message, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: action, style: 'destructive', onPress: onConfirm },
-  ]);
-}
 
 export default function ProfileScreen() {
   const styles = useStyles();
@@ -165,20 +154,9 @@ export default function ProfileScreen() {
             </View>
 
             <Text style={styles.sectionTitle}>Statistics</Text>
-            <StatsSection stats={stats} />
+            <StatsSummary stats={stats} />
 
             <Text style={styles.footnote}>Your profile and statistics are saved on this device.</Text>
-            {stats.games + stats.deals > 0 && (
-              <TouchableOpacity
-                onPress={() =>
-                  confirm('Reset statistics?', 'All your numbers go back to zero. This cannot be undone.', 'Reset', resetStats)
-                }
-                style={styles.resetButton}
-                accessibilityRole="button"
-              >
-                <Text style={styles.resetText}>Reset statistics</Text>
-              </TouchableOpacity>
-            )}
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -195,7 +173,7 @@ export default function ProfileScreen() {
   );
 }
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   page: {
     flex: 1,
     backgroundColor: c.bg,
@@ -204,7 +182,7 @@ const useStyles = createStyles((c) => ({
     flex: 1,
   },
   scroll: {
-    paddingHorizontal: theme.space.lg,
+    paddingHorizontal: l.g,
     paddingBottom: 40,
   },
   column: {
@@ -323,15 +301,5 @@ const useStyles = createStyles((c) => ({
     fontSize: theme.font.small,
     color: c.textMuted,
     textAlign: 'center',
-  },
-  resetButton: {
-    alignSelf: 'center',
-    marginTop: 8,
-    padding: 8,
-  },
-  resetText: {
-    fontSize: theme.font.small,
-    fontWeight: '600',
-    color: c.red,
   },
 }));

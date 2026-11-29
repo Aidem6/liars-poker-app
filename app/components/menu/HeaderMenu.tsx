@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Modal,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { Icon } from 'react-native-elements';
 import * as Haptics from 'expo-haptics';
@@ -13,7 +14,7 @@ import { theme, elevation } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/app/lib/ThemeContext';
-import type { DarkStyle, ThemeMode } from '@/utils/themeStorage';
+import { GUTTERS, type DarkStyle, type ThemeMode } from '@/utils/themeStorage';
 
 const APPEARANCE: Array<{ mode: ThemeMode; label: string }> = [
   { mode: 'system', label: 'Auto' },
@@ -37,8 +38,11 @@ export function HeaderMenu({ onOpenInstructions, onOpenFeedback, onOpenShare }: 
   const c = useColors();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const insets = useSafeAreaInsets();
-  const { themeMode, setThemeMode, darkStyle, setDarkStyle } = useTheme();
+  const { themeMode, setThemeMode, darkStyle, setDarkStyle, gutter, setGutter } = useTheme();
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const { width: screenWidth, fontScale } = useWindowDimensions();
+  // Grows with larger text sizes, but never past the side margins.
+  const menuWidth = Math.min(300 * Math.max(1, fontScale), screenWidth - 2 * gutter);
 
   const handleHaptic = () => {
     if (Platform.OS !== 'web') {
@@ -81,7 +85,7 @@ export function HeaderMenu({ onOpenInstructions, onOpenFeedback, onOpenShare }: 
           activeOpacity={1}
           onPress={() => setIsMenuOpen(false)}
         >
-          <View style={[styles.menuContainer, { top: insets.top + 52 }]}>
+          <View style={[styles.menuContainer, { top: insets.top + 52, width: menuWidth }]}>
             {items.map((item, index) => (
               <TouchableOpacity
                 key={item.label}
@@ -92,67 +96,54 @@ export function HeaderMenu({ onOpenInstructions, onOpenFeedback, onOpenShare }: 
                 <Text style={styles.menuLabel}>{item.label}</Text>
               </TouchableOpacity>
             ))}
-            {/* Swallows taps between the segments so they don't close the menu. */}
-            <View style={[styles.menuItem, styles.menuItemDivider]} onStartShouldSetResponder={() => true}>
-              <Icon name="contrast" size={20} color={c.textMuted} />
-              <Text style={styles.menuLabel}>Appearance</Text>
-              <View style={styles.segments} accessibilityRole="radiogroup" accessibilityLabel="Appearance">
-                {APPEARANCE.map(({ mode, label }) => {
-                  const selected = themeMode === mode;
-                  return (
-                    <TouchableOpacity
-                      key={mode}
-                      onPress={() => {
-                        handleHaptic();
-                        setThemeMode(mode);
-                      }}
-                      style={[styles.segment, selected && styles.segmentSelected]}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                    >
-                      <Text style={[styles.segmentLabel, selected && styles.segmentLabelSelected]}>{label}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-              <TouchableOpacity
-                onPress={() => {
-                  handleHaptic();
-                  setShowAdvanced((v) => !v);
-                }}
-                style={[styles.advancedButton, showAdvanced && styles.segmentSelected]}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel="Advanced appearance settings"
-                accessibilityState={{ expanded: showAdvanced }}
-              >
-                <Icon name="tune" size={18} color={showAdvanced ? c.text : c.textMuted} />
-              </TouchableOpacity>
-            </View>
+            <SettingRow
+              icon="contrast"
+              label="Appearance"
+              options={APPEARANCE.map(({ mode, label }) => ({ value: mode, label }))}
+              value={themeMode}
+              onChange={(mode) => {
+                handleHaptic();
+                setThemeMode(mode);
+              }}
+              trailing={
+                <TouchableOpacity
+                  onPress={() => {
+                    handleHaptic();
+                    setShowAdvanced((v) => !v);
+                  }}
+                  style={[styles.advancedButton, showAdvanced && styles.segmentSelected]}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Advanced appearance settings"
+                  accessibilityState={{ expanded: showAdvanced }}
+                >
+                  <Icon name="tune" size={18} color={showAdvanced ? c.text : c.textMuted} />
+                </TouchableOpacity>
+              }
+            />
             {showAdvanced && (
-              <View style={[styles.menuItem, styles.menuItemDivider]} onStartShouldSetResponder={() => true}>
-                <Icon name="dark-mode" size={20} color={c.textMuted} />
-                <Text style={styles.menuLabel}>Dark mode</Text>
-                <View style={styles.segments} accessibilityRole="radiogroup" accessibilityLabel="Dark mode style">
-                  {DARK_STYLES.map(({ style, label }) => {
-                    const selected = darkStyle === style;
-                    return (
-                      <TouchableOpacity
-                        key={style}
-                        onPress={() => {
-                          handleHaptic();
-                          setDarkStyle(style);
-                        }}
-                        style={[styles.segment, selected && styles.segmentSelected]}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected }}
-                      >
-                        <Text style={[styles.segmentLabel, selected && styles.segmentLabelSelected]}>{label}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
+              <SettingRow
+                icon="dark-mode"
+                label="Dark mode"
+                options={DARK_STYLES.map(({ style, label }) => ({ value: style, label }))}
+                value={darkStyle}
+                onChange={(style) => {
+                  handleHaptic();
+                  setDarkStyle(style);
+                }}
+              />
+            )}
+            {showAdvanced && (
+              <SettingRow
+                icon="border-outer"
+                label="Side margins"
+                options={GUTTERS.map((value) => ({ value, label: String(value), a11y: `${value} points` }))}
+                value={gutter}
+                onChange={(value) => {
+                  handleHaptic();
+                  setGutter(value);
+                }}
+              />
             )}
           </View>
         </TouchableOpacity>
@@ -161,7 +152,58 @@ export function HeaderMenu({ onOpenInstructions, onOpenFeedback, onOpenShare }: 
   );
 }
 
-const useStyles = createStyles((c) => ({
+/** A setting in the menu: its name on one line, the choices across the full width below. */
+function SettingRow<T extends string | number>({
+  icon,
+  label,
+  options,
+  value,
+  onChange,
+  trailing,
+}: {
+  icon: string;
+  label: string;
+  options: Array<{ value: T; label: string; a11y?: string }>;
+  value: T;
+  onChange: (value: T) => void;
+  trailing?: React.ReactNode;
+}) {
+  const styles = useStyles();
+  const c = useColors();
+  return (
+    // Swallows taps between the segments so they don't close the menu.
+    <View style={[styles.setting, styles.menuItemDivider]} onStartShouldSetResponder={() => true}>
+      <View style={styles.settingHead}>
+        <Icon name={icon} size={20} color={c.textMuted} />
+        <Text style={styles.menuLabel}>{label}</Text>
+        {trailing}
+      </View>
+      <View style={styles.segments} accessibilityRole="radiogroup" accessibilityLabel={label}>
+        {options.map((option) => {
+          const selected = value === option.value;
+          return (
+            <TouchableOpacity
+              key={String(option.value)}
+              onPress={() => {
+                if (!selected) onChange(option.value);
+              }}
+              style={[styles.segment, selected && styles.segmentSelected]}
+              accessibilityRole="radio"
+              accessibilityLabel={option.a11y}
+              accessibilityState={{ selected }}
+            >
+              <Text style={[styles.segmentLabel, selected && styles.segmentLabelSelected]} numberOfLines={1}>
+                {option.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+const useStyles = createStyles((c, l) => ({
   menuButton: {
     padding: 8,
     marginRight: -8,
@@ -172,8 +214,7 @@ const useStyles = createStyles((c) => ({
   },
   menuContainer: {
     position: 'absolute',
-    right: 16,
-    minWidth: 280,
+    right: l.g,
     borderRadius: theme.radius.lg,
     backgroundColor: c.surfaceRaised,
     borderWidth: 1,
@@ -191,6 +232,17 @@ const useStyles = createStyles((c) => ({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: c.hairlineStrong,
   },
+  setting: {
+    paddingTop: 12,
+    paddingBottom: 14,
+    gap: 10,
+  },
+  settingHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 32,
+    gap: 12,
+  },
   menuLabel: {
     flex: 1,
     fontSize: 15,
@@ -203,8 +255,10 @@ const useStyles = createStyles((c) => ({
     backgroundColor: c.control,
   },
   segment: {
-    height: 28,
-    paddingHorizontal: 9,
+    flex: 1,
+    minHeight: 32,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
     borderRadius: theme.radius.sm - 2,
     alignItems: 'center',
     justifyContent: 'center',
@@ -216,7 +270,6 @@ const useStyles = createStyles((c) => ({
   advancedButton: {
     width: 32,
     height: 32,
-    marginLeft: -4,
     borderRadius: theme.radius.sm,
     alignItems: 'center',
     justifyContent: 'center',

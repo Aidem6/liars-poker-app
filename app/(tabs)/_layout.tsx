@@ -1,9 +1,11 @@
 import { Tabs } from 'expo-router';
 import React from 'react';
-import { Platform, useWindowDimensions } from 'react-native';
+import { Platform, View, useWindowDimensions } from 'react-native';
+import { BottomTabBar } from '@react-navigation/bottom-tabs';
 
 import { HapticTab } from '@/components/HapticTab';
 import { IconSymbol } from '@/components/ui/IconSymbol';
+import { NowPlayingBar } from '@/components/lobby/NowPlayingBar';
 import { useTheme } from '../lib/ThemeContext';
 
 export default function TabLayout() {
@@ -14,6 +16,13 @@ export default function TabLayout() {
 
   return (
     <Tabs
+      // A game you can get back to rides just above the tabs, on every tab.
+      tabBar={(props) => (
+        <View>
+          <NowPlayingBar />
+          <BottomTabBar {...props} />
+        </View>
+      )}
       screenOptions={{
         tabBarActiveTintColor: c.text,
         headerShown: false,

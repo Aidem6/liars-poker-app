@@ -93,6 +93,8 @@ export interface RoomState {
     games_played: number;
     /** A bot match that restarts itself. */
     autoplay?: boolean;
+    /** A Training game played on this phone, never sent by the server. */
+    training?: 'full' | 'mini';
   };
   me: { id: string; role: 'player' | 'spectator'; is_host: boolean };
   players: SeatState[];
@@ -102,6 +104,9 @@ export interface RoomState {
   final?: { id: string; name: string; cards: number; out: boolean; out_reason: string | null }[];
   log: LogEntry[];
 }
+
+/** Why a player is reported (the server's REPORT_REASONS). */
+export type ReportReason = 'offensive_name' | 'abusive_reactions' | 'cheating' | 'other';
 
 export interface RoomSummary {
   id: string;
@@ -119,6 +124,8 @@ export interface Welcome {
   name: string;
   room_id: string | null;
   server_time: number;
+  /** Phone app versions the server supports (see utils/appVersion.ts). Older servers leave it out. */
+  app_versions?: { min?: string; latest?: string };
 }
 
 /** A quick reaction someone in the room sent. Not part of the room state. */
@@ -149,11 +156,15 @@ export const ERROR_TEXT: Record<string, string> = {
   not_enough_players: 'You need at least 2 players',
   no_humans_seated: 'At least one person has to play',
   room_full: 'This room is full',
+  no_training: 'There is no training game to continue',
   room_not_found: 'This room no longer exists',
   not_in_room: "You're not in this room",
   player_not_found: 'That player is not here',
   bad_max_hand: 'That card limit is not possible',
   bad_reaction: 'That reaction does not exist',
+  name_not_allowed: "That name isn't allowed. Please pick another one",
+  name_locked: "Your name was set by a moderator and can't be changed",
+  already_reported: 'You already reported this player. Thanks, we are on it',
   rate_limited: 'Slow down a little',
   timeout: 'No answer from the server. Check your connection',
   offline: "You're offline",

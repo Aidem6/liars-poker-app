@@ -344,7 +344,10 @@ export function rankOf(wins: number) {
   return { rank, next, progress };
 }
 
+export type StyleId = 'detector' | 'wildcard' | 'straight' | 'bluffer';
+
 export interface PlayStyle {
+  id: StyleId;
   title: string;
   blurb: string;
   /** Share of our moves that were checks (0..1). */
@@ -352,6 +355,14 @@ export interface PlayStyle {
   /** Share of our called bets that were lies (0..1). */
   bluffShare: number;
 }
+
+/** The four play styles, one per corner of the play style map. */
+export const STYLES: Record<StyleId, { title: string; blurb: string }> = {
+  detector: { title: 'Lie detector', blurb: 'You are quick to call a bet you do not believe.' },
+  wildcard: { title: 'Wildcard', blurb: 'You bluff often and you call others out just as often.' },
+  straight: { title: 'Straight shooter', blurb: 'You raise more than you call, and your bets tend to hold.' },
+  bluffer: { title: 'Bluffer', blurb: 'When someone checks you, the cards usually are not there.' },
+};
 
 /** Needs a few games before it says anything. */
 export function playStyle(stats: Stats): PlayStyle | null {
@@ -361,16 +372,21 @@ export function playStyle(stats: Stats): PlayStyle | null {
   const bluffShare = stats.betsCalled > 0 ? stats.bluffsCaught / stats.betsCalled : 0;
   const caller = callShare >= 0.3;
   const bluffer = bluffShare >= 0.5;
-  if (caller && bluffer) {
-    return { title: 'Wildcard', blurb: 'You bluff often and you call others out just as often.', callShare, bluffShare };
-  }
-  if (bluffer) {
-    return { title: 'Bluffer', blurb: 'When someone checks you, the cards usually are not there.', callShare, bluffShare };
-  }
-  if (caller) {
-    return { title: 'Lie detector', blurb: 'You are quick to call a bet you do not believe.', callShare, bluffShare };
-  }
-  return { title: 'Straight shooter', blurb: 'You raise more than you call, and your bets tend to hold.', callShare, bluffShare };
+  const id: StyleId = caller ? (bluffer ? 'wildcard' : 'detector') : bluffer ? 'bluffer' : 'straight';
+  return { id, ...STYLES[id], callShare, bluffShare };
 }
 
 export const betLabel = (bet: string | null) => (bet ? betTitle(bet) : '–');
+
+/**
+ * Where the player sits on the play style map, each axis 0..1 with the
+ * playStyle() cut-off at 0.5, so the half a point falls in matches the title.
+ * `check`: 0 raises more, 1 checks more. `bluff`: 0 bets hold, 1 bets get caught.
+ */
+export function styleAxes(style: Pick<PlayStyle, 'callShare' | 'bluffShare'>) {
+  const stretch = (value: number, cut: number) => {
+    const v = Math.max(0, Math.min(1, value));
+    return v < cut ? (v / cut) * 0.5 : 0.5 + ((v - cut) / (1 - cut)) * 0.5;
+  };
+  return { check: stretch(style.callShare, 0.3), bluff: stretch(style.bluffShare, 0.5) };
+}

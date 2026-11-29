@@ -1,0 +1,45 @@
+diff --git a/node_modules/react-native-screens/ios/RNSScreenStack.mm b/node_modules/react-native-screens/ios/RNSScreenStack.mm
+index 229dc58..dcf73da 100644
+--- a/node_modules/react-native-screens/ios/RNSScreenStack.mm
++++ b/node_modules/react-native-screens/ios/RNSScreenStack.mm
+@@ -235,6 +235,21 @@ - (BOOL)navigationBar:(UINavigationBar *)navigationBar shouldPopItem:(UINavigati
+       UIView *button = [navigationBar rnscreens_findBackButtonWrapperView];
+       if (button != nil) {
+         button.userInteractionEnabled = false;
++        // didPopItem turns the button back on, but it only runs when the pop finishes. When the
++        // pop is cancelled (a swipe back let go early) or never starts, turn it back on here.
++        __weak UIView *weakButton = button;
++        __weak RNSNavigationController *weakSelf = self;
++        dispatch_async(dispatch_get_main_queue(), ^{
++          id<UIViewControllerTransitionCoordinator> coordinator = weakSelf.transitionCoordinator;
++          if (coordinator == nil) {
++            weakButton.userInteractionEnabled = true;
++            return;
++          }
++          [coordinator animateAlongsideTransition:nil
++                                       completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
++                                         weakButton.userInteractionEnabled = true;
++                                       }];
++        });
+       }
+ 
+       return true;
+@@ -1146,6 +1161,18 @@ - (void)navigationController:(UINavigationController *)navigationController
+   // we need to signalize that it needs to be layouted.
+   // see https://github.com/software-mansion/react-native-screens/pull/1970
+   [_controller.view setNeedsLayout];
++#if RNS_IPHONE_OS_VERSION_AVAILABLE(26_0)
++  if (@available(iOS 26, *)) {
++    // navigationBar:shouldPopItem: turns the back button off when a pop starts, and only
++    // navigationBar:didPopItem: turns it back on. A pop that does not finish (a swipe back
++    // that is let go early) never reaches didPopItem, which left the back button dead.
++    // Every transition, finished or cancelled, ends here, so turn it back on.
++    UIView *button = [_controller.navigationBar rnscreens_findBackButtonWrapperView];
++    if (button != nil) {
++      button.userInteractionEnabled = true;
++    }
++  }
++#endif // Check for iOS >= 26
+ }
+ #endif
+ 

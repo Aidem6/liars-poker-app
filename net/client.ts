@@ -15,9 +15,11 @@
  */
 import { AppState, Platform } from 'react-native';
 import { io, Socket } from 'socket.io-client';
-import { ReactionEvent, Reply, RoomState, RoomSummary, Welcome } from './protocol';
+import { ReactionEvent, Reply, ReportReason, RoomState, RoomSummary, Welcome } from './protocol';
 import { SessionStorage } from './storage';
 import { reportError } from './errorReporter';
+import { APP_VERSION } from '../utils/appVersion';
+import { blockedStore, hideBlocked, isBlocked } from '../utils/blocking';
 
 export type ConnectionStatus = 'connected' | 'connecting' | 'reconnecting' | 'disconnected';
 
@@ -35,6 +37,8 @@ export interface ClientSnapshot {
   name: string;
   /** The room the server says we are in (survives app restarts). */
   serverRoomId: string | null;
+  /** We hold a seat at `serverRoomId` (not just watching, and not a self-running bot match). */
+  seated: boolean;
   /** The room this client is showing. */
   roomId: string | null;
   room: RoomState | null;
@@ -42,10 +46,14 @@ export interface ClientSnapshot {
   rooms: RoomSummary[];
   /** A move is on its way to the server. */
   sending: boolean;
+  /** Phone app versions the server supports, from `welcome`. */
+  appVersions: { min?: string; latest?: string } | null;
 }
 
 type Listener = () => void;
 type ReactionListener = (reaction: ReactionEvent) => void;
+
+const seatedIn = (state: RoomState) => state.me.role === 'player' && !state.room.autoplay;
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -66,14 +74,32 @@ export class GameClient {
     playerId: null,
     name: '',
     serverRoomId: null,
+    seated: false,
     roomId: null,
     room: null,
     roomError: null,
     rooms: [],
     sending: false,
+    appVersions: null,
   };
 
-  constructor(private url: string = SERVER_URL) {}
+  /** The room as the server sent it, before blocked players' names were hidden. */
+  private rawRoom: RoomState | null = null;
+
+  constructor(private url: string = SERVER_URL) {
+    // Blocking or unblocking someone shows at once, without waiting for the next state.
+    blockedStore.subscribe(() => {
+      if (this.rawRoom && this.snap.room?.room.id === this.rawRoom.room.id) {
+        this.update({ room: hideBlocked(this.rawRoom) });
+      }
+    });
+  }
+
+  /** Keep the room state, as this player should see it. */
+  private showRoom(state: RoomState): RoomState {
+    this.rawRoom = state;
+    return hideBlocked(state);
+  }
 
   // ----- store for React (useSyncExternalStore) -----------------------
 
@@ -107,6 +133,7 @@ export class GameClient {
     this.starting = true;
     this.snap = { ...this.snap, name };
     this.token = await SessionStorage.get();
+    blockedStore.load();
 
     const socket = io(this.url, {
       // Polling first, then upgrade: the most reliable start on hostile networks.
@@ -118,7 +145,7 @@ export class GameClient {
       randomizationFactor: 0.5,
       timeout: 15000,
       // Read on every attempt so a reconnect always carries the latest token.
-      auth: (cb) => cb({ token: this.token, name: this.snap.name }),
+      auth: (cb) => cb({ token: this.token, name: this.snap.name, app_version: APP_VERSION, platform: Platform.OS }),
     });
     this.socket = socket;
 
@@ -147,7 +174,8 @@ export class GameClient {
     socket.on('state', (state: RoomState) => this.onState(state));
     socket.on('rooms', (data: { rooms: RoomSummary[] }) => this.update({ rooms: data.rooms || [] }));
     socket.on('reaction', (data: ReactionEvent) => {
-      if (data?.room_id === this.snap.roomId) this.reactionListeners.forEach((listener) => listener(data));
+      if (data?.room_id !== this.snap.roomId || isBlocked(data.player_id)) return;
+      this.reactionListeners.forEach((listener) => listener(data));
     });
     socket.on('kicked', (data: { room_id: string }) => this.onRemoved(data.room_id, 'kicked'));
     socket.on('room_closed', (data: { room_id: string }) => this.onRemoved(data.room_id, 'room_closed'));
@@ -171,7 +199,9 @@ export class GameClient {
       SessionStorage.set(data.token);
     }
     this.clockOffset = data.server_time - Date.now();
-    this.update({ playerId: data.player_id, serverRoomId: data.room_id });
+    // The welcome doesn't say whether we play or watch there; keep what we knew, else assume a seat.
+    const seated = !!data.room_id && (data.room_id === this.snap.serverRoomId ? this.snap.seated : true);
+    this.update({ playerId: data.player_id, serverRoomId: data.room_id, seated, appVersions: data.app_versions || null });
 
     const showing = this.snap.roomId;
     if (showing && data.room_id !== showing) {
@@ -192,16 +222,16 @@ export class GameClient {
   private onState(state: RoomState) {
     if (state.room.id !== this.snap.roomId) {
       // State for a room we navigated away from; remember we are still in it.
-      this.update({ serverRoomId: state.room.id });
+      this.update({ serverRoomId: state.room.id, seated: seatedIn(state) });
       return;
     }
     const current = this.snap.room;
     if (current && current.room.id === state.room.id && state.v < current.v) return;
-    this.update({ room: state, roomError: null, serverRoomId: state.room.id });
+    this.update({ room: this.showRoom(state), roomError: null, serverRoomId: state.room.id, seated: seatedIn(state) });
   }
 
   private onRemoved(roomId: string, reason: string) {
-    if (this.snap.serverRoomId === roomId) this.update({ serverRoomId: null });
+    if (this.snap.serverRoomId === roomId) this.update({ serverRoomId: null, seated: false });
     if (this.snap.roomId === roomId) this.update({ roomError: reason });
   }
 
@@ -290,7 +320,7 @@ export class GameClient {
 
   async createRoom(): Promise<Reply<{ room_id: string }>> {
     const reply = await this.request<{ room_id: string; state: RoomState }>('create_room');
-    if (reply.ok) this.update({ roomId: reply.room_id, room: reply.state, roomError: null, serverRoomId: reply.room_id });
+    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id, seated: seatedIn(reply.state) });
     return reply;
   }
 
@@ -313,7 +343,7 @@ export class GameClient {
   /** Start a room where only bots play, and watch it. */
   async watchBots(bots = 4): Promise<Reply<{ room_id: string }>> {
     const reply = await this.request<{ room_id: string; state: RoomState }>('watch_bots', { bots });
-    if (reply.ok) this.update({ roomId: reply.room_id, room: reply.state, roomError: null, serverRoomId: reply.room_id });
+    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id, seated: false });
     return reply;
   }
 
@@ -323,7 +353,7 @@ export class GameClient {
   }
 
   async leaveRoom(): Promise<Reply> {
-    this.update({ roomId: null, room: null, roomError: null, serverRoomId: null });
+    this.update({ roomId: null, room: null, roomError: null, serverRoomId: null, seated: false });
     return this.request('leave_room');
   }
 
@@ -361,6 +391,11 @@ export class GameClient {
     return this.request('kick', { player_id: playerId });
   }
 
+  /** Tell the admin about someone who sat in this room. */
+  reportPlayer(playerId: string, reason: ReportReason): Promise<Reply> {
+    return this.request('report_player', { player_id: playerId, reason });
+  }
+
   /**
    * Bet, check or confirm the next deal. Retries the same move across
    * reconnects until the server answers or the table has moved on.
@@ -391,3 +426,25 @@ export class GameClient {
 }
 
 export const gameClient = new GameClient();
+
+/**
+ * What the game screen needs from a client: the server one above, or a
+ * Training game played on this phone (training/session.ts).
+ */
+export type TableClient = Pick<
+  GameClient,
+  | 'subscribe'
+  | 'getSnapshot'
+  | 'toLocalTime'
+  | 'setName'
+  | 'openRoom'
+  | 'closeRoom'
+  | 'leaveRoom'
+  | 'sync'
+  | 'host'
+  | 'setMaxHand'
+  | 'kick'
+  | 'onReaction'
+  | 'react'
+  | 'act'
+>;

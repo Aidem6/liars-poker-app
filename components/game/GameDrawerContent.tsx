@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Platform, ScrollView, Switch 
 import { Icon } from 'react-native-elements';
 import { theme, elevation } from '@/constants/theme';
 import { useTheme } from '@/app/lib/ThemeContext';
-import type { ThemeMode } from '@/utils/themeStorage';
+import { GUTTERS, type ThemeMode } from '@/utils/themeStorage';
 import type { PickerStyle, SeatStyle, ViewMode } from '@/utils/viewModeStorage';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { Button } from '@/components/ui/Button';
@@ -15,6 +15,10 @@ interface GameDrawerContentProps {
   currentRoomId: string;
   onLeaveRoom: () => void;
   onDeleteRoom: () => void;
+  /** Text of the leave button (default "Leave room"). */
+  leaveLabel?: string;
+  /** Shows a "Back to home" button that keeps your place (Training). */
+  onBack?: () => void;
   displayMode: ViewMode;
   onDisplayModeChange: (mode: ViewMode) => void;
   /** The bet picker the experimental view uses. */
@@ -28,6 +32,8 @@ interface GameDrawerContentProps {
   onOpenFeedback?: () => void;
   onOpenBugReport?: () => void;
   onOpenInstructions?: () => void;
+  /** Report or block someone at the table. */
+  onOpenReport?: () => void;
 }
 
 export default function GameDrawerContent({
@@ -36,6 +42,8 @@ export default function GameDrawerContent({
   currentRoomId,
   onLeaveRoom,
   onDeleteRoom,
+  leaveLabel = 'Leave room',
+  onBack,
   displayMode,
   onDisplayModeChange,
   pickerStyle,
@@ -47,6 +55,7 @@ export default function GameDrawerContent({
   onOpenFeedback,
   onOpenBugReport,
   onOpenInstructions,
+  onOpenReport,
 }: GameDrawerContentProps) {
   const styles = useStyles();
   const c = useColors();
@@ -83,6 +92,7 @@ export default function GameDrawerContent({
     { value: 'wheel', label: 'Wheels', hint: 'Scroll columns that open in place' },
     { value: 'wheel_float', label: 'Floating wheels', hint: 'Scroll columns that rise to mid-screen' },
     { value: 'dropdown', label: 'Dropdowns', hint: 'Hold, slide up, let go' },
+    { value: 'list', label: 'Hand list', hint: 'Below the buttons; opens a list of hands as cards' },
   ];
   const seats: Array<{ value: SeatStyle; label: string; hint: string }> = [
     { value: 'classic', label: 'Classic', hint: 'Cards and empty spots, name, last bet' },
@@ -126,8 +136,8 @@ export default function GameDrawerContent({
     </>
   );
   const [showViewAdvanced, setShowViewAdvanced] = useState(experimental);
-  const { themeMode, setThemeMode, scheme, darkStyle, setDarkStyle } = useTheme();
-  // Super dark only changes dark mode, so its settings show only while dark mode is on (picked or via Auto).
+  const { themeMode, setThemeMode, scheme, darkStyle, setDarkStyle, gutter, setGutter } = useTheme();
+  // Super dark only changes dark mode, so its switch shows only while dark mode is on (picked or via Auto).
   const isDark = scheme === 'dark';
   const [showAdvanced, setShowAdvanced] = useState(false);
   const appearances: Array<{ mode: ThemeMode; label: string }> = [
@@ -217,7 +227,7 @@ export default function GameDrawerContent({
 
         <View style={[styles.sectionHeader, styles.sectionGap]}>
           <Text style={[styles.sectionLabel, styles.sectionHeaderLabel]}>Appearance</Text>
-          {isDark && advancedButton(showAdvanced, () => setShowAdvanced((v) => !v), 'Advanced appearance settings')}
+          {advancedButton(showAdvanced, () => setShowAdvanced((v) => !v), 'Advanced appearance settings')}
         </View>
         <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Appearance">
           {appearances.map(({ mode, label }) => {
@@ -242,17 +252,45 @@ export default function GameDrawerContent({
         {isDark &&
           showAdvanced &&
           toggleRow('Super dark', darkStyle === 'black', (on) => setDarkStyle(on ? 'black' : 'default'))}
+        {showAdvanced && (
+          <>
+            <Text style={[styles.sectionLabel, styles.subsectionGap]}>Side margins</Text>
+            <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Side margins">
+              {GUTTERS.map((value) => {
+                const selected = gutter === value;
+                return (
+                  <TouchableOpacity
+                    key={value}
+                    style={[styles.segmentItem, selected && styles.segmentItemSelected]}
+                    onPress={() => {
+                      if (selected) return;
+                      handleHaptic();
+                      setGutter(value);
+                    }}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`${value} points`}
+                    accessibilityState={{ selected }}
+                  >
+                    <Text style={[styles.segmentLabel, selected && styles.segmentLabelSelected]}>{value}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </>
+        )}
 
         <View style={styles.divider} />
 
         {onOpenInstructions && row('help-outline', 'How to play', onOpenInstructions)}
         {onOpenFeedback && row('chat-bubble-outline', 'Send feedback', onOpenFeedback)}
         {onOpenBugReport && row('bug-outline', 'Report a bug', onOpenBugReport, 'material-community')}
+        {onOpenReport && row('flag-outline', 'Report a player', onOpenReport, 'material-community')}
       </ScrollView>
 
       <View style={styles.footer}>
+        {onBack && <Button label="Back to home" variant="secondary" onPress={onBack} />}
         <Button
-          label="Leave room"
+          label={leaveLabel}
           variant="danger"
           onPress={onLeaveRoom}
         />
@@ -271,13 +309,13 @@ export default function GameDrawerContent({
   );
 }
 
-const useStyles = createStyles((c) => ({
+const useStyles = createStyles((c, l) => ({
   container: {
     flex: 1,
     backgroundColor: c.bg,
   },
   header: {
-    paddingHorizontal: 20,
+    paddingHorizontal: l.e(20),
     paddingTop: 24,
     paddingBottom: 16,
   },
@@ -296,7 +334,7 @@ const useStyles = createStyles((c) => ({
     flex: 1,
   },
   menuContent: {
-    paddingHorizontal: 20,
+    paddingHorizontal: l.e(20),
     paddingBottom: 20,
   },
   sectionLabel: {
@@ -407,7 +445,7 @@ const useStyles = createStyles((c) => ({
     flex: 1,
   },
   footer: {
-    paddingHorizontal: 20,
+    paddingHorizontal: l.e(20),
     paddingTop: 12,
     paddingBottom: 16,
     gap: 8,

@@ -3,10 +3,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const THEME_KEY = '@liars_poker_theme';
 const DARK_STYLE_KEY = '@liars_poker_dark_style';
+const GUTTER_KEY = '@liars_poker_gutter';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 /** How dark mode looks: the usual near-black, or a pure black page. */
 export type DarkStyle = 'default' | 'black';
+/** Space between the screen edge and the content, in points. */
+export const GUTTERS = [0, 4, 8, 12, 16] as const;
+export type Gutter = (typeof GUTTERS)[number];
+export const DEFAULT_GUTTER: Gutter = 16;
 
 async function readKey(key: string): Promise<string | null> {
   try {
@@ -43,6 +48,18 @@ export const ThemeStorage = {
 
   setDarkStyle(style: DarkStyle): Promise<void> {
     return writeKey(DARK_STYLE_KEY, style);
+  },
+
+  async getGutter(): Promise<Gutter | null> {
+    const stored = await readKey(GUTTER_KEY);
+    // Nothing saved yet: Number(null) would be 0, so keep the 16 default instead.
+    if (!stored) return null;
+    const value = Number(stored);
+    return (GUTTERS as readonly number[]).includes(value) ? (value as Gutter) : null;
+  },
+
+  setGutter(gutter: Gutter): Promise<void> {
+    return writeKey(GUTTER_KEY, String(gutter));
   },
 
   /**
