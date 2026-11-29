@@ -63,7 +63,7 @@ jest.mock('../app/components/instructions/InstructionsModal', () => ({
 const mockFake = {
   listeners: new Set<() => void>(),
   snap: {
-    status: 'connected', latency: 40, playerId: 'me', name: 'TestUser', serverRoomId: 'ROOM1',
+    status: 'connected', latency: 40, playerId: 'me', name: 'TestUser', serverRoomId: 'ROOM1', seated: true,
     roomId: 'ROOM1', room: null as RoomState | null, roomError: null as string | null, rooms: [], sending: false,
   },
   set(patch: object) {

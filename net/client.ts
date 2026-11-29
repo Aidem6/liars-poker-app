@@ -37,6 +37,8 @@ export interface ClientSnapshot {
   name: string;
   /** The room the server says we are in (survives app restarts). */
   serverRoomId: string | null;
+  /** We hold a seat at `serverRoomId` (not just watching, and not a self-running bot match). */
+  seated: boolean;
   /** The room this client is showing. */
   roomId: string | null;
   room: RoomState | null;
@@ -50,6 +52,8 @@ export interface ClientSnapshot {
 
 type Listener = () => void;
 type ReactionListener = (reaction: ReactionEvent) => void;
+
+const seatedIn = (state: RoomState) => state.me.role === 'player' && !state.room.autoplay;
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -70,6 +74,7 @@ export class GameClient {
     playerId: null,
     name: '',
     serverRoomId: null,
+    seated: false,
     roomId: null,
     room: null,
     roomError: null,
@@ -194,7 +199,9 @@ export class GameClient {
       SessionStorage.set(data.token);
     }
     this.clockOffset = data.server_time - Date.now();
-    this.update({ playerId: data.player_id, serverRoomId: data.room_id, appVersions: data.app_versions || null });
+    // The welcome doesn't say whether we play or watch there; keep what we knew, else assume a seat.
+    const seated = !!data.room_id && (data.room_id === this.snap.serverRoomId ? this.snap.seated : true);
+    this.update({ playerId: data.player_id, serverRoomId: data.room_id, seated, appVersions: data.app_versions || null });
 
     const showing = this.snap.roomId;
     if (showing && data.room_id !== showing) {
@@ -215,16 +222,16 @@ export class GameClient {
   private onState(state: RoomState) {
     if (state.room.id !== this.snap.roomId) {
       // State for a room we navigated away from; remember we are still in it.
-      this.update({ serverRoomId: state.room.id });
+      this.update({ serverRoomId: state.room.id, seated: seatedIn(state) });
       return;
     }
     const current = this.snap.room;
     if (current && current.room.id === state.room.id && state.v < current.v) return;
-    this.update({ room: this.showRoom(state), roomError: null, serverRoomId: state.room.id });
+    this.update({ room: this.showRoom(state), roomError: null, serverRoomId: state.room.id, seated: seatedIn(state) });
   }
 
   private onRemoved(roomId: string, reason: string) {
-    if (this.snap.serverRoomId === roomId) this.update({ serverRoomId: null });
+    if (this.snap.serverRoomId === roomId) this.update({ serverRoomId: null, seated: false });
     if (this.snap.roomId === roomId) this.update({ roomError: reason });
   }
 
@@ -313,7 +320,7 @@ export class GameClient {
 
   async createRoom(): Promise<Reply<{ room_id: string }>> {
     const reply = await this.request<{ room_id: string; state: RoomState }>('create_room');
-    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id });
+    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id, seated: seatedIn(reply.state) });
     return reply;
   }
 
@@ -336,7 +343,7 @@ export class GameClient {
   /** Start a room where only bots play, and watch it. */
   async watchBots(bots = 4): Promise<Reply<{ room_id: string }>> {
     const reply = await this.request<{ room_id: string; state: RoomState }>('watch_bots', { bots });
-    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id });
+    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id, seated: false });
     return reply;
   }
 
@@ -346,7 +353,7 @@ export class GameClient {
   }
 
   async leaveRoom(): Promise<Reply> {
-    this.update({ roomId: null, room: null, roomError: null, serverRoomId: null });
+    this.update({ roomId: null, room: null, roomError: null, serverRoomId: null, seated: false });
     return this.request('leave_room');
   }
 

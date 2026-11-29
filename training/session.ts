@@ -129,6 +129,7 @@ export class TrainingClient implements TableClient {
     playerId: ME,
     name: '',
     serverRoomId: null,
+    seated: false,
     roomId: null,
     room: null,
     roomError: null,

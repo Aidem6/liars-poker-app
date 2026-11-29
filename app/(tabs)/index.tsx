@@ -398,7 +398,7 @@ function Home() {
 
   const renderDynamicRoom: ListRenderItem<DynamicRoom> = ({ item, index }) => {
     // Your own table (you still have a seat) reads as yours, not as one to watch.
-    const mine = item.id === net.serverRoomId;
+    const mine = net.seated && item.id === net.serverRoomId;
     const canJoinAsPlayer = mine || (item.status === 'waiting' && item.playerCount < item.maxPlayers);
     const canSpectate = !mine && item.status === 'in_progress';
     const canJoin = canJoinAsPlayer || canSpectate;

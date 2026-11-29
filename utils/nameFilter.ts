@@ -24,7 +24,7 @@ const WHOLE_WORDS = [
   'cipa', 'ciota', 'fiut', 'szmata',
 ];
 /** Real words that contain an ANYWHERE word. */
-const ALLOWED = ['scunthorpe', 'penistone', 'swank', 'shiitake', 'matsushita'];
+const ALLOWED = ['scunthorpe', 'penistone', 'swank', 'shiitake', 'matsushita', 'shuja', 'pornchai'];
 
 /** Look-alikes people use to slip past filters, and Polish letters. */
 const LOOK_ALIKES: Record<string, string> = {
@@ -37,7 +37,7 @@ const LOOK_ALIKES: Record<string, string> = {
 const stretchy = (word: string) => word.replace(/(.)\1*/g, (run) => `${run[0]}{${run.length},}`);
 const anyOf = (words: string[], flags = '') => new RegExp(words.map(stretchy).join('|'), flags);
 
-const ANYWHERE_RE = anyOf(ANYWHERE);
+const ANYWHERE_RE = anyOf(ANYWHERE, 'y');
 const WHOLE_RE = new RegExp(`^(?:${WHOLE_WORDS.map(stretchy).join('|')})$`);
 const ALLOWED_RE = anyOf(ALLOWED, 'g');
 
@@ -51,10 +51,34 @@ function plain(name: string): string {
   return text;
 }
 
+/**
+ * Whether an ANYWHERE word shows up in the words glued together ("f.u.c.k").
+ * A hit that starts partway into a word of 3+ letters and runs on into the next
+ * word only exists because of the gluing ("Hans Hitchcock"), so it doesn't count.
+ */
+function hasAnywhereWord(words: string[]): boolean {
+  const text = words.join('');
+  const wordAt: { start: number; end: number }[] = [];
+  let start = 0;
+  for (const word of words) {
+    for (let i = 0; i < word.length; i++) wordAt.push({ start, end: start + word.length });
+    start += word.length;
+  }
+  for (let i = 0; i < text.length; i++) {
+    ANYWHERE_RE.lastIndex = i;
+    const hit = ANYWHERE_RE.exec(text);
+    if (!hit) continue;
+    const { start: from, end: to } = wordAt[i];
+    const glued = i > from && to - from >= 3 && i + hit[0].length > to;
+    if (!glued) return true;
+  }
+  return false;
+}
+
 export function isNameAllowed(name: string): boolean {
   const words = plain(name).split(/[^a-z]+/).filter(Boolean);
   const letters = words.join('');
-  if (ANYWHERE_RE.test(letters.replace(ALLOWED_RE, ''))) return false;
+  if (hasAnywhereWord(words.map((word) => word.replace(ALLOWED_RE, '')).filter(Boolean))) return false;
   return ![...words, letters].some((word) => WHOLE_RE.test(word));
 }
 

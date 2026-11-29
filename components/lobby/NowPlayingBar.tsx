@@ -28,7 +28,7 @@ export function NowPlayingBar() {
   const net = useClientState();
   const training = useLocalStore(trainingSave);
 
-  const liveId = net.serverRoomId;
+  const liveId = net.seated ? net.serverRoomId : null;
   const live = liveId ? net.rooms.find((room) => room.id === liveId) : undefined;
   const hasTraining = canContinue(training);
   if (!liveId && !hasTraining) return null;
