@@ -16,6 +16,7 @@ import {
   View,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, PressableScale } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { Appear } from '@/components/ui/motion';
@@ -79,6 +80,7 @@ function usePop(key: string) {
 export function EditProfileSheet({ visible, name, canRename, avatar, onSave, onClose, title }: EditProfileSheetProps) {
   const styles = useStyles();
   const c = useColors();
+  const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const [draftName, setDraftName] = useState(name);
   const [emoji, setEmoji] = useState(avatar.emoji);
@@ -112,95 +114,101 @@ export function EditProfileSheet({ visible, name, canRename, avatar, onSave, onC
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
         <Pressable style={StyleSheetFill} onPress={onClose} accessible={false} />
-        <View style={styles.sheet}>
-          <ScrollView bounces={false} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-            <Text style={styles.title} accessibilityRole="header">{title ?? 'Edit profile'}</Text>
+        {/* Keeps the sheet clear of the notch and the home bar, also when the keyboard pushes it up. */}
+        <View
+          style={[styles.overlay, { paddingTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 12) }]}
+          pointerEvents="box-none"
+        >
+          <View style={styles.sheet}>
+            <ScrollView bounces={false} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <Text style={styles.title} accessibilityRole="header">{title ?? 'Edit profile'}</Text>
 
-            <View style={styles.preview}>
-              <Animated.View style={pop}>
-                <Avatar emoji={emoji} size={112} />
-              </Animated.View>
-            </View>
+              <View style={styles.preview}>
+                <Animated.View style={pop}>
+                  <Avatar emoji={emoji} size={112} />
+                </Animated.View>
+              </View>
 
-            {canRename && (
-              <>
-                <TextField
-                  value={draftName}
-                  onChangeText={setDraftName}
-                  placeholder="Ada"
-                  maxLength={20}
-                  autoCorrect={false}
-                  returnKeyType="done"
-                  onSubmitEditing={save}
-                  accessibilityLabel="Name"
-                  style={styles.nameField}
-                />
-                <Text style={[styles.hint, nameError && { color: c.red }]} accessibilityLiveRegion="polite">
-                  {nameError ?? 'Other players see this name at the table.'}
-                </Text>
-              </>
-            )}
-
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.tabsScroll}
-              contentContainerStyle={styles.tabs}
-              accessibilityRole="tablist"
-            >
-              {AVATAR_CATEGORIES.map((cat) => {
-                const selected = cat.id === tab;
-                return (
-                  <PressableScale
-                    key={cat.id}
-                    onPress={() => setTab(cat.id)}
-                    style={[styles.tab, selected && styles.tabSelected]}
-                    hoverStyle={!selected && styles.tabHover}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected }}
-                  >
-                    <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{cat.title}</Text>
-                  </PressableScale>
-                );
-              })}
-            </ScrollView>
-
-            <View
-              style={[styles.gridArea, cell > 0 && { minHeight: MAX_ROWS * cell }]}
-              onLayout={onGridLayout}
-            >
-              {cell > 0 && (
-                <Appear key={tab} animate={!reduced} from={{ translateY: 6 }} duration={200}>
-                  <View style={styles.grid} accessibilityRole="radiogroup" accessibilityLabel={`${category.title} pictures`}>
-                    {category.items.map((item) => {
-                      const selected = item.glyph === emoji;
-                      return (
-                        <View key={item.glyph} style={[styles.cell, { width: cell, height: cell }]}>
-                          <PressableScale
-                            onPress={() => pick(item.glyph)}
-                            style={[styles.cellInner, selected && { borderColor: c.text }]}
-                            hoverStyle={!selected && styles.cellHover}
-                            accessibilityRole="radio"
-                            accessibilityState={{ selected }}
-                            accessibilityLabel={item.name}
-                          >
-                            <Emoji glyph={item.glyph} size={Math.round(cell * 0.72)} />
-                          </PressableScale>
-                        </View>
-                      );
-                    })}
-                  </View>
-                </Appear>
+              {canRename && (
+                <>
+                  <TextField
+                    value={draftName}
+                    onChangeText={setDraftName}
+                    placeholder="Ada"
+                    maxLength={20}
+                    autoCorrect={false}
+                    returnKeyType="done"
+                    onSubmitEditing={save}
+                    accessibilityLabel="Name"
+                    style={styles.nameField}
+                  />
+                  <Text style={[styles.hint, nameError && { color: c.red }]} accessibilityLiveRegion="polite">
+                    {nameError ?? 'Other players see this name at the table.'}
+                  </Text>
+                </>
               )}
-            </View>
 
-          </ScrollView>
-          {/* Outside the scroll, so Save is always in reach. */}
-          <View style={styles.buttons}>
-            <Button label="Cancel" variant="secondary" onPress={onClose} style={styles.button} />
-            <Button label="Save" onPress={save} disabled={canRename && (!trimmed || !!nameError)} style={styles.button} />
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.tabsScroll}
+                contentContainerStyle={styles.tabs}
+                accessibilityRole="tablist"
+              >
+                {AVATAR_CATEGORIES.map((cat) => {
+                  const selected = cat.id === tab;
+                  return (
+                    <PressableScale
+                      key={cat.id}
+                      onPress={() => setTab(cat.id)}
+                      style={[styles.tab, selected && styles.tabSelected]}
+                      hoverStyle={!selected && styles.tabHover}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected }}
+                    >
+                      <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{cat.title}</Text>
+                    </PressableScale>
+                  );
+                })}
+              </ScrollView>
+
+              <View
+                style={[styles.gridArea, cell > 0 && { minHeight: MAX_ROWS * cell }]}
+                onLayout={onGridLayout}
+              >
+                {cell > 0 && (
+                  <Appear key={tab} animate={!reduced} from={{ translateY: 6 }} duration={200}>
+                    <View style={styles.grid} accessibilityRole="radiogroup" accessibilityLabel={`${category.title} pictures`}>
+                      {category.items.map((item) => {
+                        const selected = item.glyph === emoji;
+                        return (
+                          <View key={item.glyph} style={[styles.cell, { width: cell, height: cell }]}>
+                            <PressableScale
+                              onPress={() => pick(item.glyph)}
+                              style={[styles.cellInner, selected && { borderColor: c.text }]}
+                              hoverStyle={!selected && styles.cellHover}
+                              accessibilityRole="radio"
+                              accessibilityState={{ selected }}
+                              accessibilityLabel={item.name}
+                            >
+                              <Emoji glyph={item.glyph} size={Math.round(cell * 0.72)} />
+                            </PressableScale>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </Appear>
+                )}
+              </View>
+
+            </ScrollView>
+            {/* Outside the scroll, so Save is always in reach. */}
+            <View style={styles.buttons}>
+              <Button label="Cancel" variant="secondary" onPress={onClose} style={styles.button} />
+              <Button label="Save" onPress={save} disabled={canRename && (!trimmed || !!nameError)} style={styles.button} />
+            </View>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -211,9 +219,12 @@ export function EditProfileSheet({ visible, name, canRename, avatar, onSave, onC
 const StyleSheetFill = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
 
 const useStyles = createStyles((c, l) => ({
-  overlay: {
+  backdrop: {
     flex: 1,
     backgroundColor: c.overlay,
+  },
+  overlay: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: l.e(16),
@@ -221,7 +232,8 @@ const useStyles = createStyles((c, l) => ({
   sheet: {
     width: '100%',
     maxWidth: 420,
-    maxHeight: '90%',
+    // Shrinks to the room left between the safe areas (and the keyboard); the grid scrolls inside.
+    flexShrink: 1,
     borderRadius: theme.radius.xl,
     padding: 20,
     backgroundColor: c.surfaceRaised,
