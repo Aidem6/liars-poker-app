@@ -9,6 +9,7 @@ import { createStyles } from '@/hooks/useThemedStyles';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { EASE_OUT } from '@/components/ui/motion';
 import { EmojiMotion, Reaction, REACTION_SHOWN_MS, reactionText } from './reactions';
+import { Emoji } from '@/components/ui/Emoji';
 
 const native = Platform.OS !== 'web';
 /** Sized so a bubble over a seat fits between the top of the table and the player's name. */
@@ -50,12 +51,12 @@ function MovingEmoji({ glyph, motion, size }: { glyph: string; motion: EmojiMoti
     return () => loop.stop();
   }, [reduced, motion]);
   return (
-    <Animated.Text
-      style={{ fontSize: size, lineHeight: size * 1.2, transform: reduced ? [] : (motionTransform(motion, t) as any) }}
+    <Animated.View
+      style={{ transform: reduced ? [] : (motionTransform(motion, t) as any) }}
       accessible={false}
     >
-      {glyph}
-    </Animated.Text>
+      <Emoji glyph={glyph} size={Math.round(size * 1.2)} />
+    </Animated.View>
   );
 }
 

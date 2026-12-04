@@ -1,35 +1,24 @@
 import React from 'react';
-import { StyleProp, Text, View, ViewStyle } from 'react-native';
+import { StyleProp, View, ViewStyle } from 'react-native';
+import { Emoji } from '@/components/ui/Emoji';
 
-/** The player's picture: an emoji on a coloured circle, chosen in the profile. */
+/** The player's picture: a 3D emoji standing on its own, chosen in the profile. */
 export function Avatar({
   emoji,
-  color,
   size = 104,
   style,
 }: {
   emoji: string;
-  color: string;
   size?: number;
   style?: StyleProp<ViewStyle>;
 }) {
   return (
     <View
-      style={[
-        {
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: color,
-          alignItems: 'center',
-          justifyContent: 'center',
-        },
-        style,
-      ]}
+      style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, style]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Text style={{ fontSize: size * 0.54, lineHeight: size * 0.68, textAlign: 'center' }}>{emoji}</Text>
+      <Emoji glyph={emoji} size={size} />
     </View>
   );
 }

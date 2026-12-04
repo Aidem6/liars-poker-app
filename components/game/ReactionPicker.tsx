@@ -12,6 +12,7 @@ import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { findReaction, PHRASES, Reaction } from './reactions';
 import { useProfile } from '@/utils/profileStore';
+import { Emoji } from '@/components/ui/Emoji';
 
 const native = Platform.OS !== 'web';
 /** The panel is opened many times a game: quick in, quicker out. */
@@ -101,7 +102,7 @@ export function ReactionPanel({ open, onPick, onClose }: ReactionPanelProps) {
               style={styles.emojiCell}
               hoverStyle={styles.cellHover}
             >
-              <Text style={styles.emoji}>{reaction.kind === 'emoji' ? reaction.glyph : ''}</Text>
+              {reaction.kind === 'emoji' && <Emoji glyph={reaction.glyph} size={36} />}
             </PressableScale>
           ))}
         </View>
@@ -169,10 +170,6 @@ const useStyles = createStyles((c, l) => ({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: theme.radius.md,
-  },
-  emoji: {
-    fontSize: 30,
-    lineHeight: 36,
   },
   divider: {
     height: StyleSheet.hairlineWidth,

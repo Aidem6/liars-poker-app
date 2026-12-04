@@ -42,11 +42,13 @@ import { TrainingSheet } from '@/training/TrainingSheet';
 import { trainingClient, trainingSave, TrainingMode } from '@/training/session';
 import { useLocalStore } from '@/utils/localStore';
 import { Avatar } from '@/components/profile/Avatar';
+import { EditProfileSheet } from '@/components/profile/EditProfileSheet';
 import { PressableScale } from '@/components/ui/Button';
-import { useProfile, useStats } from '@/utils/profileStore';
+import { updateProfile, useProfile, useStats } from '@/utils/profileStore';
 import { rankOf } from '@/utils/stats';
 // @ts-ignore
 import QRCode from 'react-qr-code';
+import { Emoji } from '@/components/ui/Emoji';
 
 type DynamicRoom = RoomSummary;
 
@@ -190,7 +192,7 @@ function RankRing({ emoji, progress, track, fill, size = 64 }: { emoji: string; 
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
       </Svg>
-      <Text style={{ fontSize: size * 0.4 }}>{emoji}</Text>
+      <Emoji glyph={emoji} size={Math.round(size * 0.5)} />
     </View>
   );
 }
@@ -205,7 +207,8 @@ function Home() {
   const [username, setUsername] = useState<string>('');
   const [showUsernameModal, setShowUsernameModal] = useState(false);
   const [tempUsername, setTempUsername] = useState<string>('');
-  const [isEditingUsername, setIsEditingUsername] = useState(false);
+  /** The name and picture editor, opened from the name at the top. */
+  const [editingProfile, setEditingProfile] = useState(false);
   const [showQRModal, setShowQRModal] = useState(false);
   const [selectedStoreUrl, setSelectedStoreUrl] = useState<string>('');
   const [selectedStoreName, setSelectedStoreName] = useState<string>('');
@@ -333,13 +336,12 @@ function Home() {
       client.setName(tempUsername.trim());
       setTempUsername('');
       // A new player is asked once whether they know the game; it isn't regular poker.
-      const asked = !isEditingUsername && (await rulesPromptStore.load());
-      if (!isEditingUsername && !asked) {
+      const asked = await rulesPromptStore.load();
+      if (!asked) {
         setWelcomeStep('rules');
       } else {
         setShowUsernameModal(false);
       }
-      setIsEditingUsername(false);
     }
   };
 
@@ -361,9 +363,17 @@ function Home() {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-    setTempUsername(username);
-    setIsEditingUsername(true);
-    setShowUsernameModal(true);
+    setEditingProfile(true);
+  };
+
+  const saveProfile = async (nextName: string, avatar: typeof profile.avatar) => {
+    updateProfile({ avatar });
+    if (nextName && nextName !== username) {
+      await UsernameStorage.setUsername(nextName);
+      setUsername(nextName);
+      client.setName(nextName);
+    }
+    setEditingProfile(false);
   };
 
   const handleJoinRoom = (roomId: string) => {
@@ -475,10 +485,10 @@ function Home() {
             hitSlop={6}
             accessibilityRole="button"
             accessibilityLabel={
-              pb.authStore.isValid ? `Playing as ${username}. Open profile` : `Playing as ${username || 'Guest'}. Change name`
+              pb.authStore.isValid ? `Playing as ${username}. Open profile` : `Playing as ${username || 'Guest'}. Change name and picture`
             }
           >
-            <Avatar emoji={profile.avatar.emoji} color={profile.avatar.color} size={32} />
+            <Avatar emoji={profile.avatar.emoji} size={32} />
             <Text style={styles.nameText} numberOfLines={1}>{username || 'Guest'}</Text>
             {!pb.authStore.isValid && <MaterialIcons name="edit" size={15} color={c.textMuted} />}
           </Pressable>
@@ -614,7 +624,7 @@ function Home() {
         transparent
         animationType="fade"
         onRequestClose={() =>
-          welcomeStep === 'rules' ? answerRulesPrompt(false) : !isEditingUsername && setShowUsernameModal(false)
+          welcomeStep === 'rules' && answerRulesPrompt(false)
         }
         statusBarTranslucent
       >
@@ -646,9 +656,7 @@ function Home() {
             </Appear>
           ) : (
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>
-              {isEditingUsername ? 'Change your name' : 'Choose a name'}
-            </Text>
+            <Text style={styles.modalTitle}>Choose a name</Text>
             <Text style={styles.modalDescription}>
               This is how other players will see you at the table.
             </Text>
@@ -667,20 +675,8 @@ function Home() {
               </Text>
             )}
             <View style={styles.modalButtons}>
-              {isEditingUsername && (
-                <Button
-                  label="Cancel"
-                  variant="secondary"
-                  onPress={() => {
-                    setShowUsernameModal(false);
-                    setIsEditingUsername(false);
-                    setTempUsername('');
-                  }}
-                  style={{ flex: 1 }}
-                />
-              )}
               <Button
-                label={isEditingUsername ? 'Save' : 'Continue'}
+                label="Continue"
                 onPress={handleSaveUsername}
                 disabled={!tempUsername.trim() || !!tempNameError}
                 style={{ flex: 1 }}
@@ -690,6 +686,15 @@ function Home() {
           )}
         </KeyboardAvoidingView>
       </Modal>
+
+      <EditProfileSheet
+        visible={editingProfile}
+        name={username}
+        canRename
+        avatar={profile.avatar}
+        onSave={saveProfile}
+        onClose={() => setEditingProfile(false)}
+      />
 
       {/* QR Code Modal */}
       <Modal
