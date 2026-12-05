@@ -8,7 +8,11 @@ import { Appear, Flash, FlipCard, Focus, Shake } from '@/components/ui/motion';
 import { REVEAL_FINAL, RevealStep, SLOT_MS } from './useRevealSequence';
 import ReactionBubble from './ReactionBubble';
 import type { ShownReaction } from './reactions';
-import type { SeatStyle } from '@/utils/viewModeStorage';
+/**
+ * How each opponent's seat is laid out: cards and empty spots, name, last bet ('classic'),
+ * or the experimental table's last bet drawn as cards above the name and the hand below it ('bet_cards').
+ */
+export type SeatStyle = 'classic' | 'bet_cards';
 
 export interface TablePlayer {
   id: string;

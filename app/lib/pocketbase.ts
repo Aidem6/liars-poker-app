@@ -2,6 +2,7 @@ import PocketBase from 'pocketbase';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { UsernameStorage } from '@/utils/usernameStorage';
 
 export const pb = new PocketBase('https://atom.pockethost.io/');
 
@@ -24,20 +25,24 @@ export async function saveAuthData(authData: any) {
   }
 }
 
+/**
+ * The app has no accounts any more: everyone plays under a name kept on the
+ * phone. A sign-in saved by an older version is turned into that name (unless
+ * the player already has one) and then forgotten, so nobody is stuck with an
+ * account name they can't change.
+ */
 export async function loadAuthData() {
   try {
-    let authDataString: string | null = null;
+    const authDataString = isSecureStoreAvailable
+      ? await SecureStore.getItemAsync(AUTH_KEY)
+      : await AsyncStorage.getItem(AUTH_KEY);
+    if (!authDataString) return;
 
-    if (isSecureStoreAvailable) {
-      authDataString = await SecureStore.getItemAsync(AUTH_KEY);
-    } else {
-      authDataString = await AsyncStorage.getItem(AUTH_KEY);
+    const username = JSON.parse(authDataString)?.model?.username;
+    if (typeof username === 'string' && username && !(await UsernameStorage.getUsername())) {
+      await UsernameStorage.setUsername(username);
     }
-
-    if (authDataString) {
-      const authData = JSON.parse(authDataString);
-      pb.authStore.save(authData.token, authData.model);
-    }
+    await clearAuthData();
   } catch (error) {
     console.error('Error loading auth data:', error);
   }

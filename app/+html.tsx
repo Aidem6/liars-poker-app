@@ -22,7 +22,7 @@ export default function Root({ children }: PropsWithChildren) {
 }
 
 const css = `
-html, body { background-color: ${palettes.dark.bg}; color-scheme: dark; }
+html, body { background-color: ${palettes.black.bg}; color-scheme: dark; }
 @media (prefers-color-scheme: light) {
   html, body { background-color: ${palettes.light.bg}; color-scheme: light; }
 }

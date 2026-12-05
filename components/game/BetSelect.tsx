@@ -6,7 +6,6 @@ import { createStyles } from '@/hooks/useThemedStyles';
 import { useGutter } from '@/app/lib/ThemeContext';
 import { BET_CATEGORIES, BetCard, betTitle, categoryForIndex, figures, findFigure, Figure } from '@/utils/bets';
 import HoldSelect, { SelectItem } from './HoldSelect';
-import WheelColumn from './WheelColumn';
 
 interface BetSelectProps {
   /** The bet the selects show, every time it changes ('' when there is none). It is always a legal bet. */
@@ -15,14 +14,9 @@ interface BetSelectProps {
   firstAvailableFigure: number;
   /** Not the player's turn: the choices show but can't be changed. */
   disabled?: boolean;
-  /**
-   * Scroll wheels (opening in place, or floating to mid-screen), hold-and-slide dropdowns,
-   * or 'list': bigger dropdowns that open a full-width list of hands drawn as cards.
-   */
-  variant?: 'wheel' | 'wheel_float' | 'dropdown' | 'list';
 }
 
-/** Short names, so the hand-type column stays narrow. */
+/** Short names, for the hand-type button. */
 const LABEL: Record<string, string> = {
   high: 'High card',
   pair: 'Pair',
@@ -72,7 +66,7 @@ const orderOf = (value: string) => {
  * What each select after the first picks for a bet: "pair_Q" -> ["Q"],
  * "full_A_K" -> ["A", "K"], "big_poker_♥" -> ["big", "♥"].
  */
-function pathOf(name: string): string[] {
+export function pathOf(name: string): string[] {
   const parts = name.split('_');
   if (name.startsWith('high_card_')) return [parts[2]];
   if (name.endsWith('_straight')) return [parts[0]];
@@ -139,7 +133,7 @@ export const lowestChoice = (firstAvailable: number): Choice => {
  * rank (or suit) on the right. Two pair, full house and poker take two on the
  * right. Only bets that still beat the current one are offered.
  */
-export default function BetSelect({ onChange, firstAvailableFigure, disabled = false, variant = 'dropdown' }: BetSelectProps) {
+export default function BetSelect({ onChange, firstAvailableFigure, disabled = false }: BetSelectProps) {
   const styles = useStyles();
   const [wanted, setWanted] = useState<Choice>(() => lowestChoice(firstAvailableFigure));
   const layoutGutter = useGutter();
@@ -174,15 +168,12 @@ export default function BetSelect({ onChange, firstAvailableFigure, disabled = f
 
   const pick = (next: Choice) => setWanted(next);
 
-  const list = variant === 'list';
-
   const categoryItems: SelectItem[] = choice.categories.map((key) => {
     const short = (
-      <Text style={list ? styles.handTitle : styles.categoryLabel} numberOfLines={1}>
+      <Text style={styles.handTitle} numberOfLines={1}>
         {LABEL[key]}
       </Text>
     );
-    if (!list) return { key, label: LABEL[key], node: short };
     // The bet this hand type would become, keeping the ranks already picked where it can.
     const figure = resolve({ category: key, path: choice.path }, firstAvailableFigure).figure;
     const cards = findFigure(figure?.name)?.cards ?? [];
@@ -196,10 +187,6 @@ export default function BetSelect({ onChange, firstAvailableFigure, disabled = f
 
   const valueItems = (level: number): SelectItem[] =>
     choice.columns[level].map((value) => {
-      if (!list) {
-        const node = <ValueRow category={choice.category} level={level} value={value} />;
-        return { key: value, label: valueLabel(choice.category, level, value), node };
-      }
       const path = [...choice.path];
       path[level] = value;
       const figure = resolve({ category: choice.category, path }, firstAvailableFigure).figure;
@@ -215,14 +202,8 @@ export default function BetSelect({ onChange, firstAvailableFigure, disabled = f
       };
     });
 
-  const Column = variant === 'dropdown' ? HoldSelect : WheelColumn;
-  const float = variant === 'wheel_float';
-  /** Wheels look like the dropdowns at rest, one row each, and open when touched. */
-  const compact = variant === 'wheel';
-
   type ColumnProps = { items: SelectItem[]; index: number; onSelect: (row: number) => void; style: object };
-  const column = (place: number, props: ColumnProps) =>
-    list ? (
+  const column = (place: number, props: ColumnProps) => (
       // Bigger rows, a list as wide as the picker, and a dimmed table behind it.
       <HoldSelect
         key={place}
@@ -236,9 +217,7 @@ export default function BetSelect({ onChange, firstAvailableFigure, disabled = f
         listFrame={rowWidth ? { left: layoutGutter - (columnX[place] ?? layoutGutter), width: rowWidth } : undefined}
         onLayout={placeColumn(place)}
       />
-    ) : (
-      <Column key={place} {...props} disabled={disabled} float={float} compact={compact} />
-    );
+  );
 
   return (
     <View
@@ -250,7 +229,7 @@ export default function BetSelect({ onChange, firstAvailableFigure, disabled = f
         items: categoryItems,
         index: choice.categories.indexOf(choice.category),
         onSelect: (row) => pick({ category: choice.categories[row], path: choice.path }),
-        style: list ? styles.categoryColumnLarge : styles.categoryColumn,
+        style: styles.categoryColumnLarge,
       })}
       {choice.columns.map((_, level) =>
         column(level + 1, {
@@ -263,7 +242,7 @@ export default function BetSelect({ onChange, firstAvailableFigure, disabled = f
           },
           // In the hand list the value buttons share out five card spots: all but the last
           // hug their cards, and the last takes the rest of the row.
-          style: list && level < choice.columns.length - 1 ? styles.valueColumnHug : styles.valueColumn,
+          style: level < choice.columns.length - 1 ? styles.valueColumnHug : styles.valueColumn,
         }),
       )}
     </View>
@@ -372,38 +351,6 @@ function spotsAround(category: string, level: number) {
   return { lead, trail: level === counts.length - 1 ? HAND_SPOTS - total : 0 };
 }
 
-function ValueRow({ category, level, value }: { category: string; level: number; value: string }) {
-  const styles = useStyles();
-  const count = RANK_COUNT[category]?.[level];
-  if (count) {
-    return (
-      <>
-        {Array.from({ length: count }).map((_, index) => (
-          <PlayingCard key={index} rank={value} size="md" />
-        ))}
-      </>
-    );
-  }
-  if (SUITS.includes(value)) return <PlayingCard suit={value} size="md" />;
-  if (category === 'straight') {
-    return (
-      <Text style={styles.valueLabel}>
-        {value === 'small' ? 'Small' : 'Big'}
-        <Text style={styles.valueDetail}>{value === 'small' ? '  9–K' : '  10–A'}</Text>
-      </Text>
-    );
-  }
-  return <Text style={styles.valueLabel}>{value === 'small' ? 'Small' : 'Big'}</Text>;
-}
-
-function valueLabel(category: string, level: number, value: string) {
-  if (SUITS.includes(value)) return betTitle(`flush_${value}`).replace('Flush in ', '');
-  if (KINDS.includes(value)) return value === 'small' ? 'Small' : 'Big';
-  const word = betTitle(`pair_${value}`).replace('Pair of ', '');
-  if (category === 'full') return level === 0 ? `Three ${word}` : `Pair of ${word}`;
-  return word;
-}
-
 /** Web-only fade when the turn passes in or out; native snaps. */
 const opacityTransition = Platform.select({
   web: { transitionProperty: 'opacity', transitionDuration: '200ms', transitionTimingFunction: 'ease' },
@@ -419,9 +366,6 @@ const useStyles = createStyles((c, l) => ({
   disabled: {
     opacity: 0.4,
   },
-  categoryColumn: {
-    width: 112,
-  },
   categoryColumnLarge: {
     width: 124,
   },
@@ -430,11 +374,6 @@ const useStyles = createStyles((c, l) => ({
   },
   valueColumn: {
     flex: 1,
-  },
-  categoryLabel: {
-    fontSize: theme.font.label,
-    fontWeight: '600',
-    color: c.text,
   },
 
   handRow: {
@@ -460,16 +399,6 @@ const useStyles = createStyles((c, l) => ({
   },
   handDetail: {
     fontSize: theme.font.small,
-    color: c.textMuted,
-  },
-  valueLabel: {
-    fontSize: theme.font.label,
-    fontWeight: '600',
-    color: c.text,
-  },
-  valueDetail: {
-    fontSize: theme.font.small,
-    fontWeight: '400',
     color: c.textMuted,
   },
   exhausted: {

@@ -19,6 +19,7 @@ import TurnTimeoutTimer from '../components/game/TurnTimeoutTimer';
 import TableView from '../components/game/TableView';
 import BetPicker from '../components/game/BetPicker';
 import BetSelect from '../components/game/BetSelect';
+import BetCardPicker from '../components/game/BetCardPicker';
 import HandPanel from '../components/game/HandPanel';
 import InviteCard from '../components/game/InviteCard';
 import ReactionBubble from '../components/game/ReactionBubble';
@@ -43,7 +44,8 @@ import { nameProblem } from '@/utils/nameFilter';
 import { blockedStore } from '@/utils/blocking';
 import { useLocalStore } from '@/utils/localStore';
 import { ReportPlayerSheet } from '../components/game/ReportPlayerSheet';
-import { PickerStyle, PickerStyleStorage, SeatStyle, SeatStyleStorage, ViewModeStorage, ViewMode } from '@/utils/viewModeStorage';
+import { SettingsSheet } from '../components/settings/SettingsSheet';
+import { useTablePrefs } from '@/utils/viewModeStorage';
 import { useDebugLogger } from '@/hooks/useDebugLogger';
 import { FeedbackModal } from './components/feedback/FeedbackModal';
 import { InstructionsModal } from './components/instructions/InstructionsModal';
@@ -104,13 +106,14 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
   const [activeFigure, setActiveFigure] = useState('');
   /** The bet the selects show in the experimental view: always ready to place. */
   const [selectFigure, setSelectFigure] = useState('');
-  const [displayMode, setDisplayMode] = useState<ViewMode>('board');
-  /** Which bet picker the experimental view tries out. */
-  const [pickerStyle, setPickerStyle] = useState<PickerStyle>('dropdown');
-  /** How the experimental view lays out each opponent's seat. */
-  const [seatStyle, setSeatStyle] = useState<SeatStyle>('classic');
+  /** Table or timeline, and the experimental table's bet picker (set in Settings). */
+  const prefs = useTablePrefs();
+  const timeline = prefs.timeline;
+  /** The trial table: bets as cards above each seat, a smaller hand, the card limit up top. */
+  const experimental = !timeline && prefs.experimental;
+  const pickerStyle = prefs.picker;
   /** The experimental view with a picker other than the classic one: whatever it shows is the bet. */
-  const usesSelects = displayMode === 'experimental' && pickerStyle !== 'classic';
+  const usesSelects = experimental && pickerStyle !== 'classic';
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [toasts, setToasts] = useState<Array<{ id: string; message: string }>>([]);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
@@ -119,6 +122,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
   const [reportFor, setReportFor] = useState<{ playerId: string | null } | null>(null);
   const blockedList = useLocalStore(blockedStore);
   const [showInstructionsModal, setShowInstructionsModal] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   /** Our own hand per deal, so the timeline can show it after the deal ends. */
   const myHands = useRef<Record<number, string[]>>({});
@@ -157,14 +161,6 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
       client.openRoom(roomId);
     }
   }, [net.status]);
-
-  useEffect(() => {
-    PickerStyleStorage.get().then((stored) => stored && setPickerStyle(stored));
-    SeatStyleStorage.get().then((stored) => stored && setSeatStyle(stored));
-    ViewModeStorage.getViewMode().then(
-      (stored) => stored && setDisplayMode(stored === 'timeline' || stored === 'experimental' ? stored : 'board'),
-    );
-  }, []);
 
   useEffect(() => {
     if (game?.my_hand?.length) myHands.current[game.deal_no] = game.my_hand;
@@ -302,24 +298,6 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
     setReactionsOpen(false);
     debugLogger.logUserAction(`React ${reaction.id}`);
     if (reactions.send(reaction.id)) haptic(Haptics.ImpactFeedbackStyle.Light);
-  };
-
-  const changeDisplayMode = (mode: ViewMode) => {
-    haptic(Haptics.ImpactFeedbackStyle.Light);
-    setDisplayMode(mode);
-    ViewModeStorage.setViewMode(mode);
-  };
-
-  const changePickerStyle = (style: PickerStyle) => {
-    haptic(Haptics.ImpactFeedbackStyle.Light);
-    setPickerStyle(style);
-    PickerStyleStorage.set(style);
-  };
-
-  const changeSeatStyle = (style: SeatStyle) => {
-    haptic(Haptics.ImpactFeedbackStyle.Light);
-    setSeatStyle(style);
-    SeatStyleStorage.set(style);
   };
 
   // ----- screens ------------------------------------------------------
@@ -640,20 +618,15 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
 
   const deadline = game?.deadline ? client.toLocalTime(game.deadline) : null;
   const showTimer = !!deadline && game?.phase === 'betting';
-  /** The trial table: smaller hand, bet dropdowns and the card limit up top. */
-  const experimental = displayMode === 'experimental';
   const canAct = !watching && !iAmOut && !finished;
   /** The hand list goes under the Check and Bet buttons instead of above them. */
   const pickerBelow = usesSelects && pickerStyle === 'list';
   const betPicker = (
     <View style={[styles.picker, experimental && styles.pickerRaised, pickerBelow && styles.pickerBelow]}>
-      {usesSelects ? (
-        <BetSelect
-          onChange={setSelectFigure}
-          firstAvailableFigure={model.firstAvailableFigure}
-          disabled={!isMyTurn}
-          variant={pickerStyle}
-        />
+      {usesSelects && pickerStyle === 'card' ? (
+        <BetCardPicker onChange={setSelectFigure} firstAvailableFigure={model.firstAvailableFigure} disabled={!isMyTurn} />
+      ) : usesSelects ? (
+        <BetSelect onChange={setSelectFigure} firstAvailableFigure={model.firstAvailableFigure} disabled={!isMyTurn} />
       ) : (
         <BetPicker
           chooseFigure={chooseFigure}
@@ -672,7 +645,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
   const canReact = !state.room.autoplay && !training;
   const myReaction = reactions.shown[state.me.id];
   // Reactions from people without a seat on screen (spectators; everyone in the timeline view).
-  const seatedOnTable = new Set(displayMode === 'timeline' ? [] : opponents.map((p) => p.id));
+  const seatedOnTable = new Set(timeline ? [] : opponents.map((p) => p.id));
   const looseReactions = Object.entries(reactions.shown).filter(
     ([playerId]) => playerId !== state.me.id && !seatedOnTable.has(playerId),
   );
@@ -702,12 +675,10 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
             onDeleteRoom={leave}
             leaveLabel={training ? 'End game' : undefined}
             onBack={training ? backHome : undefined}
-            displayMode={displayMode}
-            onDisplayModeChange={changeDisplayMode}
-            pickerStyle={pickerStyle}
-            onPickerStyleChange={changePickerStyle}
-            seatStyle={seatStyle}
-            onSeatStyleChange={changeSeatStyle}
+            onOpenSettings={() => {
+              setIsDrawerOpen(false);
+              setShowSettings(true);
+            }}
             onClose={() => setIsDrawerOpen(false)}
             isCloseable={!isTabletOrDesktop}
             onOpenFeedback={() => setShowFeedbackModal(true)}
@@ -766,7 +737,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
 
           {/* Table or timeline */}
           <View style={{ flex: 1 }}>
-            {displayMode === 'timeline' ? (
+            {timeline ? (
               <GameTimeline events={events} playerNames={names} myUserId={state.me.id} myUsername={username} />
             ) : (
               <TableView
@@ -782,7 +753,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
                 revealAnimated={revealAnimated}
                 outAt={outAt}
                 reactions={reactions.shown}
-                seatStyle={experimental ? seatStyle : 'classic'}
+                seatStyle={experimental ? 'bet_cards' : 'classic'}
               />
             )}
             {looseReactions.length > 0 && (
@@ -903,7 +874,13 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
           debugLogs={debugLogger.exportLogs()}
           isBugReport={true}
         />
-        <InstructionsModal visible={showInstructionsModal} onClose={() => setShowInstructionsModal(false)} />
+        <InstructionsModal
+          visible={showInstructionsModal}
+          onClose={() => setShowInstructionsModal(false)}
+          outAt={outAt}
+          cardsInPlay={finished ? undefined : model.cardsInPlay}
+        />
+        <SettingsSheet visible={showSettings} onClose={() => setShowSettings(false)} />
         {reportSheet}
       </Drawer>
     </SafeAreaView>

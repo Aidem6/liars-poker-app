@@ -1,308 +1,340 @@
+/**
+ * The rules at a glance, in a sheet from the bottom: what you can do on your
+ * turn, who takes a card after a check, how to use the bet picker and the
+ * eleven hands with their cards. Made to be opened mid-game and read in a few
+ * seconds; the full tour is one tap away. English or Polish.
+ */
 import React, { useState } from 'react';
-import {
-  Modal,
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  Platform,
-} from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { Icon } from 'react-native-elements';
-import { theme, elevation } from '@/constants/theme';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { BottomSheet } from '@/components/ui/BottomSheet';
+import { Button } from '@/components/ui/Button';
+import { PlayingCard } from '@/components/ui/PlayingCard';
+import { tabularNums, theme } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
+import { LADDER } from '@/utils/tutorial';
 
 interface InstructionsModalProps {
   visible: boolean;
   onClose: () => void;
+  /** Holding this many cards puts a player out at this table, when opened from a game. */
+  outAt?: number;
+  /** Cards dealt this deal, when opened from a game. */
+  cardsInPlay?: number;
+  /** Offer the full tour. Off when the sheet is opened from the tour itself. */
+  showTour?: boolean;
 }
 
 type Language = 'en' | 'pl';
 
-const translations = {
+const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
+
+const TEXT = {
   en: {
-    title: 'How to Play',
-    gameOverview: {
-      title: 'Game Overview',
-      content: 'Liar\'s Poker is a bluffing game for 2 to 10 players. The objective is simple: be the last player standing! Players bet on poker hands that exist across ALL players\' cards combined, and can challenge each other by calling "check." Lose too many challenges and you\'re out!',
-    },
-    theDeck: {
-      title: 'The Deck',
-      content: 'The game uses a special 24-card deck with 6 ranks: 9, 10, J, Q, K, A in all four suits: ♠ (spades), ♣ (clubs), ♦ (diamonds), ♥ (hearts).\n\nEach player starts with 1 card. When you lose a challenge, you get another card. Go over the table\'s card limit and you\'re eliminated!',
-    },
-    howToPlay: {
-      title: 'How to Play',
-      content: 'Players take turns making bets about what poker hands exist when you combine everyone\'s cards together. For example, if there are 3 players with 1 card each, there are 3 cards total to make hands from.\n\nEach bet must be higher than the previous bet according to the hand rankings below. Any player can challenge the current bet by pressing "Check" instead of betting higher.',
-    },
-    handRankings: {
-      title: 'Hand Rankings (Low to High)',
-      intro: 'Bets must follow this strict hierarchy. Each bet must be higher than the previous:\n\n',
-      highCard: '1. High Card - At least one card of a rank (9, 10, J, Q, K, or A)\nExample: "High Card A" means there\'s at least one Ace\n\n',
-      pair: '2. Pair - Two cards of the same rank\nExample: "Pair K" means two Kings\n\n',
-      twoPair: '3. Two Pair - Two different pairs\nExample: "Two Pair A-K" means a pair of Aces and a pair of Kings\nNote: A-K is the highest, Q-9 is the lowest\n\n',
-      smallStraight: '4. Small Straight - One each of 9, 10, J, Q, K\nExample: 9♠ 10♣ J♦ Q♥ K♠ (suits can be different)\n\n',
-      bigStraight: '5. Big Straight - One each of 10, J, Q, K, A\nExample: 10♠ J♣ Q♦ K♥ A♠ (suits can be different)\n\n',
-      threeOfAKind: '6. Three of a Kind - Three cards of the same rank\nExample: "Three K" means three Kings\n\n',
-      fullHouse: '7. Full House - Three of a kind plus a pair\nExample: "Full A-K" means three Aces and two Kings\n\n',
-      fourOfAKind: '8. Four of a Kind - All four cards of the same rank\nExample: "Quad A" means all four Aces\n\n',
-      flush: '9. Flush - Five cards of the same suit\nExample: "Flush ♠" means five spades\n\n',
-      smallPoker: '10. Small Poker (Straight Flush) - Small straight, all same suit\nExample: 9♠ 10♠ J♠ Q♠ K♠ (all spades)\n\n',
-      bigPoker: '11. Big Poker (Royal Flush) - Big straight, all same suit\nExample: 10♥ J♥ Q♥ K♥ A♥ (all hearts) - The highest possible hand!',
-    },
-    bettingRules: {
-      title: 'Betting Rules',
-      content: 'Your bet must be higher than the previous bet. Within the same hand type, higher ranks beat lower ranks.\n\nExamples of valid betting sequences:\n• pair_9 → pair_T → pair_J → pair_Q → pair_K → pair_A\n• high_card_K → high_card_A → pair_9\n• pair_A → two_pair_Q_9 → two_pair_K_J\n\nYou cannot bet the same hand or a lower hand than what was just bet.',
-    },
-    checking: {
-      title: 'Checking & Challenges',
-      content: 'Instead of betting higher, you can challenge the previous bet by pressing "Check". This reveals all players\' cards to see if the bet was true or false.\n\nIf the bet was TRUE (the combination exists):\n• The checker loses (you challenged a valid bet)\n• The checker gets +1 card\n\nIf the bet was FALSE (the combination doesn\'t exist):\n• The bettor loses (they lied)\n• The bettor gets +1 card\n\nNote: You cannot check on the very first turn of a round - someone must make an opening bet first.',
-    },
-    elimination: {
-      title: 'Elimination & Winning',
-      content: 'Each table has a card limit. Small tables play to more cards: by default you\'re out at 7 cards with 2 players, 5 with 3, and 4 with 4 or more. The host can change it in the lobby. The last player remaining wins!\n\nAfter each challenge is resolved:\n• The loser gets one more card\n• If the loser is now over the limit, they\'re out\n• A new round begins with the remaining players\n• The player who lost the previous round starts the betting',
-    },
-    bots: {
-      title: 'Playing with Bots',
-      content: 'Bot players use probability calculations to make smart decisions. They analyze the likelihood of hands existing based on the cards in play. Bots are great for practice and learning the game!\n\nBots will:\n• Make conservative opening bets\n• Challenge when they think you\'re bluffing\n• Take more risks when they have more cards\n• Add unpredictability with occasional random moves',
-    },
-    tips: {
-      title: 'Strategy Tips',
-      content: '• Remember what cards you have - they\'re part of the total pool!\n• Early rounds have fewer cards, so high hands are unlikely\n• As more cards enter play, bigger hands become possible\n• Bluff carefully - getting caught costs you a card\n• Sometimes it\'s better to check a risky bet than keep raising\n• Pay attention to other players\' betting patterns\n\nGood luck, and may the best bluffer win!',
-    },
+    title: 'How to play',
+    switchTo: 'PL',
+    switchLabel: 'Po polsku',
+    thisTable: 'This table',
+    outAt: (n: number) => `Out at ${n} cards`,
+    inPlay: (n: number) => `${n} ${plural(n, 'card', 'cards')} in play`,
+    yourTurn: 'On your turn',
+    betTitle: 'Bet higher',
+    betText: 'A better kind of hand, or the same kind with higher cards.',
+    checkTitle: 'Check',
+    checkText: "You don't believe the last bet. Everyone shows their cards.",
+    countAll: 'A bet is about every card on the table together, yours too.',
+    afterCheck: 'After a check',
+    there: 'The bet is there',
+    thereLoser: 'Whoever checked takes a card',
+    notThere: "It isn't there",
+    notThereLoser: 'Whoever bet takes a card',
+    outLine: (outAt?: number) =>
+      outAt
+        ? `Hold ${outAt} cards and you're out. The last player left wins.`
+        : "Hold too many cards and you're out: 7 with 2 players, 5 with 3, 4 with 4 or more. The last player left wins.",
+    picking: 'Picking a bet',
+    demoBet: 'Bet on the table: pair of jacks',
+    steps: [
+      'Tap a hand type in the top row. Crossed-out types are too low to beat the bet on the table.',
+      'Tap the cards you want to bet. Two pair and full house take two taps: one rank, then the other.',
+      'Tap Bet. You can change your mind until then.',
+    ],
+    hands: 'Hands, lowest to highest',
+    handNames: LADDER.map((hand) => hand.name),
+    handDetails: LADDER.map((hand) => hand.detail),
+    unlike: 'Unlike regular poker: straights rank below three of a kind, and a flush beats four of a kind.',
+    categories: ['High card', 'Pair', 'Two pair'],
+    tour: 'Full tutorial',
+    done: 'Done',
   },
   pl: {
-    title: 'Jak Grać',
-    gameOverview: {
-      title: 'Przegląd Gry',
-      content: 'Liar\'s Poker to gra blefowa dla 2 do 10 graczy. Cel jest prosty: zostań ostatnim graczem! Gracze obstawiają układy pokerowe, które istnieją we wszystkich kartach graczy razem wziętych, i mogą wzajemnie się sprawdzać mówiąc "check". Przegraj zbyt wiele rozdań, a odpadniesz!',
-    },
-    theDeck: {
-      title: 'Talia Kart',
-      content: 'Gra wykorzystuje specjalną talię 24 kart z 6 rangami: 9, 10, J, Q, K, A we wszystkich czterech kolorach: ♠ (piki), ♣ (trefle), ♦ (kara), ♥ (kiery).\n\nKażdy gracz zaczyna z 1 kartą. Kiedy przegrasz rozdanie, dostajesz kolejną kartę. Gdy przekroczysz limit kart stołu, zostaniesz wyeliminowany!',
-    },
-    howToPlay: {
-      title: 'Jak Grać',
-      content: 'Gracze na zmianę obstawiają układy pokerowe, które istnieją gdy połączy się karty wszystkich graczy. Na przykład, jeśli jest 3 graczy po 1 karcie każdy, razem są 3 karty, z których można tworzyć układy.\n\nKażdy zakład musi być wyższy niż poprzedni zgodnie z poniższą hierarchią układów. Każdy gracz może sprawdzić obecny zakład naciskając "Check" zamiast dalej licytować.',
-    },
-    handRankings: {
-      title: 'Hierarchia Układów (Od Najniższego)',
-      intro: 'Zakłady muszą przestrzegać tej hierarchii. Każdy zakład musi być wyższy niż poprzedni:\n\n',
-      highCard: '1. Wysoka Karta - Przynajmniej jedna karta danej rangi (9, 10, J, Q, K lub A)\nPrzykład: "Wysoka Karta A" oznacza przynajmniej jednego Asa\n\n',
-      pair: '2. Para - Dwie karty tej samej rangi\nPrzykład: "Para K" oznacza dwóch Króli\n\n',
-      twoPair: '3. Dwie Pary - Dwie różne pary\nPrzykład: "Dwie Pary A-K" oznacza parę Asów i parę Króli\nUwaga: A-K jest najwyższe, Q-9 najniższe\n\n',
-      smallStraight: '4. Mały Strit - Po jednej karcie 9, 10, J, Q, K\nPrzykład: 9♠ 10♣ J♦ Q♥ K♠ (kolory mogą być różne)\n\n',
-      bigStraight: '5. Duży Strit - Po jednej karcie 10, J, Q, K, A\nPrzykład: 10♠ J♣ Q♦ K♥ A♠ (kolory mogą być różne)\n\n',
-      threeOfAKind: '6. Trójka - Trzy karty tej samej rangi\nPrzykład: "Trójka K" oznacza trzech Króli\n\n',
-      fullHouse: '7. Full - Trójka plus para\nPrzykład: "Full A-K" oznacza trzech Asów i dwóch Króli\n\n',
-      fourOfAKind: '8. Kareta - Wszystkie cztery karty tej samej rangi\nPrzykład: "Kareta A" oznacza wszystkie cztery Asy\n\n',
-      flush: '9. Kolor - Pięć kart tego samego koloru\nPrzykład: "Kolor ♠" oznacza pięć pików\n\n',
-      smallPoker: '10. Mały Poker (Poker) - Mały strit, wszystkie w tym samym kolorze\nPrzykład: 9♠ 10♠ J♠ Q♠ K♠ (wszystkie piki)\n\n',
-      bigPoker: '11. Duży Poker (Poker Królewski) - Duży strit, wszystkie w tym samym kolorze\nPrzykład: 10♥ J♥ Q♥ K♥ A♥ (wszystkie kiery) - Najwyższy możliwy układ!',
-    },
-    bettingRules: {
-      title: 'Zasady Licytacji',
-      content: 'Twój zakład musi być wyższy niż poprzedni. W obrębie tego samego typu układu, wyższe rangi biją niższe.\n\nPrzykłady poprawnych sekwencji zakładów:\n• para_9 → para_T → para_J → para_Q → para_K → para_A\n• wysoka_karta_K → wysoka_karta_A → para_9\n• para_A → dwie_pary_Q_9 → dwie_pary_K_J\n\nNie możesz obstawić tego samego lub niższego układu niż właśnie obstawiony.',
-    },
-    checking: {
-      title: 'Sprawdzanie i Rozdania',
-      content: 'Zamiast dalej licytować, możesz sprawdzić poprzedni zakład naciskając "Check". To ujawnia karty wszystkich graczy, aby zobaczyć czy zakład był prawdziwy czy fałszywy.\n\nJeśli zakład był PRAWDZIWY (kombinacja istnieje):\n• Sprawdzający przegrywa (sprawdziłeś poprawny zakład)\n• Sprawdzający dostaje +1 kartę\n\nJeśli zakład był FAŁSZYWY (kombinacja nie istnieje):\n• Licytujący przegrywa (skłamał)\n• Licytujący dostaje +1 kartę\n\nUwaga: Nie możesz sprawdzić w pierwszej turze rundy - ktoś musi najpierw otworzyć licytację.',
-    },
-    elimination: {
-      title: 'Eliminacja i Wygrana',
-      content: 'Każdy stół ma limit kart. Przy mniejszej liczbie graczy gra się do większej liczby kart: domyślnie odpadasz przy 7 kartach w 2 osoby, przy 5 w 3 osoby i przy 4 od 4 graczy. Gospodarz może to zmienić w poczekalni. Ostatni pozostały gracz wygrywa!\n\nPo rozwiązaniu każdego rozdania:\n• Przegrany dostaje jeszcze jedną kartę\n• Jeśli przegrany przekroczył limit, odpada\n• Zaczyna się nowa runda z pozostałymi graczami\n• Gracz, który przegrał poprzednią rundę, zaczyna licytację',
-    },
-    bots: {
-      title: 'Gra z Botami',
-      content: 'Boty wykorzystują obliczenia prawdopodobieństwa do podejmowania mądrych decyzji. Analizują prawdopodobieństwo istnienia układów na podstawie kart w grze. Boty są świetne do ćwiczeń i nauki gry!\n\nBoty będą:\n• Robić konserwatywne zakłady otwierające\n• Sprawdzać, gdy myślą że blefujesz\n• Podejmować więcej ryzyka gdy mają więcej kart\n• Dodawać nieprzewidywalność poprzez okazjonalne losowe ruchy',
-    },
-    tips: {
-      title: 'Wskazówki Strategiczne',
-      content: '• Pamiętaj jakie masz karty - są częścią całej puli!\n• Wczesne rundy mają mniej kart, więc wysokie układy są mało prawdopodobne\n• Wraz z pojawieniem się większej liczby kart, większe układy stają się możliwe\n• Blefuj ostrożnie - złapanie kosztuje cię kartę\n• Czasem lepiej sprawdzić ryzykowny zakład niż dalej podnosić\n• Zwracaj uwagę na wzorce licytacji innych graczy\n\nPowodzenia i niech wygra najlepszy blef!',
-    },
+    title: 'Jak grać',
+    switchTo: 'EN',
+    switchLabel: 'In English',
+    thisTable: 'Ten stół',
+    outAt: (n: number) => `Odpadasz przy ${n} kartach`,
+    inPlay: (n: number) => `${n} ${n === 1 ? 'karta' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'karty' : 'kart'} w grze`,
+    yourTurn: 'Twój ruch',
+    betTitle: 'Przebij',
+    betText: 'Lepszy układ albo ten sam układ z wyższymi kartami.',
+    checkTitle: 'Sprawdź',
+    checkText: 'Nie wierzysz w ostatni zakład. Wszyscy pokazują karty.',
+    countAll: 'Zakład dotyczy wszystkich kart na stole razem, także twoich.',
+    afterCheck: 'Po sprawdzeniu',
+    there: 'Układ jest',
+    thereLoser: 'Sprawdzający dostaje kartę',
+    notThere: 'Układu nie ma',
+    notThereLoser: 'Obstawiający dostaje kartę',
+    outLine: (outAt?: number) =>
+      outAt
+        ? `Przy ${outAt} kartach odpadasz. Wygrywa ostatni gracz przy stole.`
+        : 'Za dużo kart i odpadasz: 7 przy 2 graczach, 5 przy 3, 4 od 4 graczy. Wygrywa ostatni gracz przy stole.',
+    picking: 'Jak obstawić',
+    demoBet: 'Na stole: para waletów',
+    steps: [
+      'Wybierz rodzaj układu w górnym rzędzie. Przekreślone są za niskie, żeby przebić zakład.',
+      'Dotknij karty, które obstawiasz. Dwie pary i full wybierasz w dwóch krokach: jedna ranga, potem druga.',
+      'Dotknij Bet. Do tego momentu możesz zmienić zdanie.',
+    ],
+    hands: 'Układy od najniższego',
+    handNames: [
+      'Wysoka karta',
+      'Para',
+      'Dwie pary',
+      'Mały strit',
+      'Duży strit',
+      'Trójka',
+      'Full',
+      'Kareta',
+      'Kolor',
+      'Mały poker',
+      'Duży poker',
+    ],
+    handDetails: [
+      'Co najmniej jedna karta danej rangi',
+      'Dwie karty tej samej rangi',
+      'Dwie różne pary',
+      'Od dziewiątki do króla, dowolne kolory',
+      'Od dziesiątki do asa, dowolne kolory',
+      'Trzy karty tej samej rangi',
+      'Trójka i para',
+      'Wszystkie cztery karty danej rangi',
+      'Pięć kart w jednym kolorze',
+      'Mały strit w jednym kolorze',
+      'Duży strit w jednym kolorze',
+    ],
+    unlike: 'Inaczej niż w zwykłym pokerze: strity są niżej niż trójka, a kolor bije karetę.',
+    categories: ['Wysoka', 'Para', 'Dwie pary'],
+    tour: 'Pełny samouczek',
+    done: 'Gotowe',
   },
 };
 
-export function InstructionsModal({ visible, onClose }: InstructionsModalProps) {
+const tap = () => {
+  if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+};
+
+export function InstructionsModal({ visible, onClose, outAt, cardsInPlay, showTour = true }: InstructionsModalProps) {
   const styles = useStyles();
   const c = useColors();
   const [language, setLanguage] = useState<Language>('en');
+  const t = TEXT[language];
 
-  const t = translations[language];
-
-  const handleClose = () => {
-    if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
+  const openTour = () => {
+    tap();
     onClose();
-  };
-
-  const toggleLanguage = () => {
-    if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-    setLanguage(language === 'en' ? 'pl' : 'en');
+    router.push('/how-to-play');
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={handleClose}
-      statusBarTranslucent
-    >
-      <View style={styles.modalOverlay}>
-        <View style={[styles.modalContent, undefined]}>
-          <View style={styles.header}>
-            <Text style={[styles.title, { color: c.text }]}>
-              {t.title}
-            </Text>
-            <View style={styles.headerButtons}>
-              <TouchableOpacity onPress={toggleLanguage} style={styles.languageButton}>
-                <Text style={[styles.languageText, { color: c.text }]}>
-                  {language === 'en' ? 'PL' : 'EN'}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
-                <Icon name="close" size={24} color={c.textMuted} />
-              </TouchableOpacity>
-            </View>
+    <BottomSheet visible={visible} onClose={onClose} accessibilityLabel={t.title}>
+      <View style={styles.header}>
+        <Text style={styles.title} accessibilityRole="header">
+          {t.title}
+        </Text>
+        <Pressable
+          onPress={() => {
+            tap();
+            setLanguage(language === 'en' ? 'pl' : 'en');
+          }}
+          hitSlop={8}
+          style={styles.language}
+          accessibilityRole="button"
+          accessibilityLabel={t.switchLabel}
+        >
+          <Text style={styles.languageText}>{t.switchTo}</Text>
+        </Pressable>
+      </View>
+
+      {outAt ? (
+        <View style={styles.tableStrip} accessible accessibilityLabel={`${t.thisTable}: ${t.outAt(outAt)}${cardsInPlay ? `, ${t.inPlay(cardsInPlay)}` : ''}`}>
+          <MaterialIcons name="style" size={16} color={c.textMuted} />
+          <Text style={styles.tableStripText}>
+            <Text style={styles.strong}>{t.outAt(outAt)}</Text>
+            {cardsInPlay ? `  ·  ${t.inPlay(cardsInPlay)}` : ''}
+          </Text>
+        </View>
+      ) : null}
+
+      <Label first>{t.yourTurn}</Label>
+      <View style={styles.moves}>
+        <View style={styles.move}>
+          <View style={styles.moveIcon}>
+            <MaterialIcons name="arrow-upward" size={18} color={c.text} />
           </View>
-
-          <ScrollView showsVerticalScrollIndicator={false}>
-            {/* Game Overview */}
-            <Text style={[styles.sectionTitle, { color: c.text }]}>
-              {t.gameOverview.title}
-            </Text>
-            <Text style={[styles.paragraph, { color: c.textSoft }]}>
-              {t.gameOverview.content}
-            </Text>
-
-            {/* Setup & Deck */}
-            <Text style={[styles.sectionTitle, { color: c.text }]}>
-              {t.theDeck.title}
-            </Text>
-            <Text style={[styles.paragraph, { color: c.textSoft }]}>
-              {t.theDeck.content}
-            </Text>
-
-            {/* How to Play */}
-            <Text style={[styles.sectionTitle, { color: c.text }]}>
-              {t.howToPlay.title}
-            </Text>
-            <Text style={[styles.paragraph, { color: c.textSoft }]}>
-              {t.howToPlay.content}
-            </Text>
-
-            {/* Hand Rankings */}
-            <Text style={[styles.sectionTitle, { color: c.text }]}>
-              {t.handRankings.title}
-            </Text>
-            <Text style={[styles.paragraph, { color: c.textSoft }]}>
-              {t.handRankings.intro}
-              <Text style={styles.bold}>
-                {t.handRankings.highCard}
-                {t.handRankings.pair}
-                {t.handRankings.twoPair}
-                {t.handRankings.smallStraight}
-                {t.handRankings.bigStraight}
-                {t.handRankings.threeOfAKind}
-                {t.handRankings.fullHouse}
-                {t.handRankings.fourOfAKind}
-                {t.handRankings.flush}
-                {t.handRankings.smallPoker}
-                {t.handRankings.bigPoker}
-              </Text>
-            </Text>
-
-            {/* Betting Rules */}
-            <Text style={[styles.sectionTitle, { color: c.text }]}>
-              {t.bettingRules.title}
-            </Text>
-            <Text style={[styles.paragraph, { color: c.textSoft }]}>
-              {t.bettingRules.content}
-            </Text>
-
-            {/* Checking & Challenges */}
-            <Text style={[styles.sectionTitle, { color: c.text }]}>
-              {t.checking.title}
-            </Text>
-            <Text style={[styles.paragraph, { color: c.textSoft }]}>
-              {t.checking.content}
-            </Text>
-
-            {/* Elimination & Winning */}
-            <Text style={[styles.sectionTitle, { color: c.text }]}>
-              {t.elimination.title}
-            </Text>
-            <Text style={[styles.paragraph, { color: c.textSoft }]}>
-              {t.elimination.content}
-            </Text>
-
-            {/* Bot Behavior */}
-            <Text style={[styles.sectionTitle, { color: c.text }]}>
-              {t.bots.title}
-            </Text>
-            <Text style={[styles.paragraph, { color: c.textSoft }]}>
-              {t.bots.content}
-            </Text>
-
-            {/* Tips */}
-            <Text style={[styles.sectionTitle, { color: c.text }]}>
-              {t.tips.title}
-            </Text>
-            <Text style={[styles.paragraph, { color: c.textSoft }]}>
-              {t.tips.content}
-            </Text>
-
-            <View style={styles.bottomSpacer} />
-          </ScrollView>
+          <Text style={styles.moveTitle}>{t.betTitle}</Text>
+          <Text style={styles.moveText}>{t.betText}</Text>
+        </View>
+        <View style={styles.move}>
+          <View style={styles.moveIcon}>
+            <MaterialIcons name="visibility" size={18} color={c.text} />
+          </View>
+          <Text style={styles.moveTitle}>{t.checkTitle}</Text>
+          <Text style={styles.moveText}>{t.checkText}</Text>
         </View>
       </View>
-    </Modal>
+      <Text style={styles.note}>{t.countAll}</Text>
+
+      <Label>{t.afterCheck}</Label>
+      <View style={styles.card}>
+        <Outcome icon="check-circle" color={c.green} title={t.there} text={t.thereLoser} />
+        <View style={styles.divider} />
+        <Outcome icon="cancel" color={c.red} title={t.notThere} text={t.notThereLoser} />
+      </View>
+      <View style={styles.outRow}>
+        <View style={styles.outCards} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <PlayingCard variant="back" size="sm" />
+          <PlayingCard variant="penalty" rank="+1" size="sm" />
+        </View>
+        <Text style={[styles.note, styles.flex, styles.noteTight]}>{t.outLine(outAt)}</Text>
+      </View>
+
+      <Label>{t.picking}</Label>
+      <PickerSketch caption={t.demoBet} categories={t.categories} />
+      <View style={styles.steps}>
+        {t.steps.map((step, index) => (
+          <View key={index} style={styles.step}>
+            <View style={styles.stepNumber}>
+              <Text style={styles.stepNumberText}>{index + 1}</Text>
+            </View>
+            <Text style={styles.stepText}>{step}</Text>
+          </View>
+        ))}
+      </View>
+
+      <Label>{t.hands}</Label>
+      <View style={styles.card}>
+        {LADDER.map((hand, index) => (
+          <View
+            key={hand.name}
+            style={[styles.handRow, index > 0 && styles.handDivider]}
+            accessible
+            accessibilityLabel={`${index + 1}. ${t.handNames[index]}. ${t.handDetails[index]}`}
+          >
+            <Text style={styles.handNumber}>{index + 1}</Text>
+            <View style={styles.flex}>
+              <Text style={styles.handName}>{t.handNames[index]}</Text>
+              <Text style={styles.handDetail} numberOfLines={1}>
+                {t.handDetails[index]}
+              </Text>
+            </View>
+            <View style={styles.handCards}>
+              {hand.cards.map((card, at) => (
+                <PlayingCard key={at} rank={card.rank} suit={card.suit} size="xs" />
+              ))}
+            </View>
+          </View>
+        ))}
+      </View>
+      <Text style={styles.note}>{t.unlike}</Text>
+
+      <View style={styles.footer}>
+        {showTour && <Button label={t.tour} variant="secondary" onPress={openTour} style={styles.flex} />}
+        <Button label={t.done} variant={showTour ? 'primary' : 'secondary'} onPress={onClose} style={styles.flex} />
+      </View>
+    </BottomSheet>
   );
 }
 
-const useStyles = createStyles((c, l) => ({
-  modalOverlay: {
+function Label({ children, first }: { children: string; first?: boolean }) {
+  const styles = useStyles();
+  return (
+    <Text style={[styles.label, first && styles.labelFirst]} accessibilityRole="header">
+      {children}
+    </Text>
+  );
+}
+
+function Outcome({ icon, color, title, text }: { icon: 'check-circle' | 'cancel'; color: string; title: string; text: string }) {
+  const styles = useStyles();
+  const c = useColors();
+  return (
+    <View style={styles.outcome} accessible accessibilityLabel={`${title}: ${text}`}>
+      <MaterialIcons name={icon} size={18} color={color} />
+      <Text style={styles.outcomeTitle}>{title}</Text>
+      <MaterialIcons name="arrow-forward" size={14} color={c.textFaint} />
+      <Text style={styles.outcomeText}>{text}</Text>
+    </View>
+  );
+}
+
+/**
+ * A still picture of the bet picker in the game: the row of hand types with
+ * the ones that are too low crossed out, and the bets of the chosen type as
+ * cards, one of them picked.
+ */
+function PickerSketch({ caption, categories }: { caption: string; categories: string[] }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.sketch} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      <Text style={styles.sketchCaption}>{caption}</Text>
+      <View style={styles.sketchSegment}>
+        {categories.map((label, index) => (
+          <View key={label} style={[styles.sketchChip, index === 1 && styles.sketchChipSelected]}>
+            <Text
+              style={[
+                styles.sketchChipText,
+                index === 0 && styles.sketchChipExhausted,
+                index === 1 && styles.sketchChipTextSelected,
+              ]}
+            >
+              {label}
+            </Text>
+          </View>
+        ))}
+        <Text style={styles.sketchMore}>…</Text>
+      </View>
+      <View style={styles.sketchOptions}>
+        {['Q', 'K', 'A'].map((rank, index) => (
+          <View key={rank} style={[styles.sketchOption, index === 0 && styles.sketchOptionSelected]}>
+            <PlayingCard rank={rank} size="md" />
+            <PlayingCard rank={rank} size="md" />
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const useStyles = createStyles((c) => ({
+  flex: {
     flex: 1,
-    backgroundColor: c.overlay,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 16,
-    paddingHorizontal: l.g,
-  },
-  modalContent: {
-    width: '100%',
-    maxWidth: 500,
-    maxHeight: '90%',
-    borderRadius: theme.radius.xl,
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    backgroundColor: c.surfaceRaised,
-    borderWidth: 1,
-    borderColor: c.hairline,
-    ...(elevation('raised', c.scheme) as object),
   },
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginTop: 4,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '600',
-    letterSpacing: -0.2,
     flex: 1,
+    fontSize: theme.font.title,
+    fontWeight: '600',
+    letterSpacing: -0.3,
+    color: c.text,
   },
-  headerButtons: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  languageButton: {
+  language: {
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: theme.radius.sm,
@@ -311,26 +343,248 @@ const useStyles = createStyles((c, l) => ({
   languageText: {
     fontSize: 13,
     fontWeight: '600',
+    color: c.text,
   },
-  closeButton: {
-    padding: 4,
-    marginRight: -4,
+  tableStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: theme.space.md,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: theme.radius.md,
+    backgroundColor: c.surface,
   },
-  sectionTitle: {
-    fontSize: 15,
+  tableStripText: {
+    flex: 1,
+    fontSize: theme.font.body,
+    color: c.textSoft,
+    ...tabularNums,
+  },
+  strong: {
     fontWeight: '600',
+    color: c.text,
+  },
+  label: {
+    marginTop: 26,
+    marginBottom: 10,
+    fontSize: theme.font.small,
+    fontWeight: '600',
+    color: c.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  labelFirst: {
     marginTop: 18,
-    marginBottom: 6,
   },
-  paragraph: {
-    fontSize: 14,
-    lineHeight: 22,
-    marginBottom: 6,
+  note: {
+    marginTop: 10,
+    fontSize: 13,
+    lineHeight: 19,
+    color: c.textMuted,
   },
-  bold: {
-    fontWeight: '400',
+  noteTight: {
+    marginTop: 0,
   },
-  bottomSpacer: {
-    height: 24,
+  // On your turn
+  moves: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  move: {
+    flex: 1,
+    padding: 12,
+    borderRadius: theme.radius.lg,
+    backgroundColor: c.surface,
+    borderWidth: 1,
+    borderColor: c.hairline,
+  },
+  moveIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: c.control,
+    marginBottom: 8,
+  },
+  moveTitle: {
+    fontSize: theme.font.label,
+    fontWeight: '600',
+    color: c.text,
+  },
+  moveText: {
+    marginTop: 3,
+    fontSize: 13,
+    lineHeight: 18,
+    color: c.textSoft,
+  },
+  // After a check
+  card: {
+    borderRadius: theme.radius.lg,
+    borderWidth: 1,
+    borderColor: c.hairline,
+    backgroundColor: c.surface,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: c.hairline,
+  },
+  outcome: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+  },
+  outcomeTitle: {
+    fontSize: theme.font.body,
+    fontWeight: '600',
+    color: c.text,
+  },
+  outcomeText: {
+    flexShrink: 1,
+    fontSize: theme.font.body,
+    color: c.textSoft,
+  },
+  outRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 12,
+  },
+  outCards: {
+    flexDirection: 'row',
+    gap: 3,
+  },
+  // Picking a bet
+  sketch: {
+    gap: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    borderRadius: theme.radius.lg,
+    borderWidth: 1,
+    borderColor: c.hairline,
+    backgroundColor: c.bg,
+    overflow: 'hidden',
+  },
+  sketchCaption: {
+    fontSize: theme.font.small,
+    color: c.textMuted,
+  },
+  sketchSegment: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 2,
+    padding: 3,
+    borderRadius: theme.radius.md,
+    backgroundColor: c.surface,
+  },
+  sketchChip: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: theme.radius.sm,
+  },
+  sketchChipSelected: {
+    backgroundColor: c.surfaceActive,
+  },
+  sketchChipText: {
+    fontSize: theme.font.small,
+    color: c.textMuted,
+  },
+  sketchChipTextSelected: {
+    color: c.text,
+    fontWeight: '600',
+  },
+  sketchChipExhausted: {
+    color: c.textFaint,
+    textDecorationLine: 'line-through',
+  },
+  sketchMore: {
+    paddingHorizontal: 6,
+    fontSize: theme.font.small,
+    color: c.textFaint,
+  },
+  sketchOptions: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  sketchOption: {
+    flexDirection: 'row',
+    gap: 2,
+    padding: 4,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  sketchOptionSelected: {
+    borderColor: c.text,
+  },
+  steps: {
+    gap: 10,
+    marginTop: 12,
+  },
+  step: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  stepNumber: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: c.control,
+  },
+  stepNumberText: {
+    fontSize: theme.font.small,
+    fontWeight: '600',
+    color: c.text,
+    ...tabularNums,
+  },
+  stepText: {
+    flex: 1,
+    fontSize: theme.font.body,
+    lineHeight: 20,
+    color: c.textSoft,
+  },
+  // Hands
+  handRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+  },
+  handDivider: {
+    borderTopWidth: 1,
+    borderTopColor: c.hairline,
+  },
+  handNumber: {
+    width: 18,
+    fontSize: theme.font.small,
+    color: c.textFaint,
+    ...tabularNums,
+  },
+  handName: {
+    fontSize: theme.font.body,
+    fontWeight: '500',
+    color: c.text,
+  },
+  handDetail: {
+    fontSize: theme.font.small,
+    color: c.textMuted,
+    marginTop: 1,
+  },
+  handCards: {
+    flexDirection: 'row',
+    gap: 2,
+  },
+  footer: {
+    flexDirection: 'row',
+    gap: theme.space.sm,
+    marginTop: theme.space.xl,
   },
 }));

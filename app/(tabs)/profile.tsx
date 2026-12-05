@@ -67,17 +67,15 @@ export default function ProfileScreen() {
           <View style={styles.column}>
             <View style={styles.topBar}>
               <FeedbackButton screenName="Profile" />
-              {signedIn && (
-                <TouchableOpacity
-                  onPress={() => router.push('/settings')}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Account settings"
-                  style={styles.topButton}
-                >
-                  <Icon name="settings" size={22} color={c.text} />
-                </TouchableOpacity>
-              )}
+              <TouchableOpacity
+                onPress={() => router.push('/settings')}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Settings"
+                style={styles.topButton}
+              >
+                <Icon name="settings" size={22} color={c.text} />
+              </TouchableOpacity>
             </View>
 
             {/* Who you are */}
