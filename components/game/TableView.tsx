@@ -244,8 +244,6 @@ function OpponentCell({
       key={reaction.key}
       reaction={reaction.reaction}
       size={compact ? 'sm' : 'md'}
-      // Over a picture it needs no tail (the tail would cover the emoji in the bubble).
-      tail={withAvatar ? 'none' : 'down'}
       style={[styles.cellReaction, withAvatar && styles.avatarReaction]}
     />
   );

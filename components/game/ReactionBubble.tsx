@@ -64,14 +64,14 @@ interface ReactionBubbleProps {
   reaction: Reaction;
   /** Who sent it, shown above the text where the bubble is not next to their seat. */
   name?: string;
-  /** Which way the tail points: at the player the bubble belongs to. */
+  /** Which way the tail points, at the player the bubble belongs to; none by default (it covers the emoji). */
   tail?: 'down' | 'up' | 'none';
   /** lg over your own hand, md over a seat, sm on a crowded table or in a list. */
   size?: 'lg' | 'md' | 'sm';
   style?: StyleProp<ViewStyle>;
 }
 
-export default function ReactionBubble({ reaction, name, tail = 'down', size = 'lg', style }: ReactionBubbleProps) {
+export default function ReactionBubble({ reaction, name, tail = 'none', size = 'lg', style }: ReactionBubbleProps) {
   const styles = useStyles();
   const reduced = useReducedMotion();
   const enter = useRef(new Animated.Value(0)).current;
