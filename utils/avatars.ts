@@ -2,6 +2,7 @@
  * The pictures a player can choose, in the picker's tabs. Each glyph is drawn
  * as a 3D emoji (utils/emojiArt.ts). The glyph is what the profile stores, so
  * the list can grow without breaking saved picks; keep glyphs unique.
+ * The robot (🤖) is left out on purpose: it marks bots at the table.
  */
 
 export interface AvatarPick {
@@ -89,7 +90,6 @@ export const AVATAR_CATEGORIES: AvatarCategory[] = [
     items: [
       { glyph: '🦄', name: 'Unicorn' },
       { glyph: '🐲', name: 'Dragon face' },
-      { glyph: '🤖', name: 'Robot' },
       { glyph: '👽', name: 'Alien' },
       { glyph: '👻', name: 'Ghost' },
       { glyph: '💀', name: 'Skull' },

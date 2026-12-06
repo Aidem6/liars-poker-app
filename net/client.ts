@@ -35,8 +35,12 @@ export interface ClientSnapshot {
   latency: number | null;
   playerId: string | null;
   name: string;
+  /** The emoji others see next to our name at the table. */
+  avatar: string | null;
   /** The room the server says we are in (survives app restarts). */
   serverRoomId: string | null;
+  /** Its name, once a state from it has arrived. */
+  serverRoomName: string | null;
   /** We hold a seat at `serverRoomId` (not just watching, and not a self-running bot match). */
   seated: boolean;
   /** The room this client is showing. */
@@ -53,7 +57,8 @@ export interface ClientSnapshot {
 type Listener = () => void;
 type ReactionListener = (reaction: ReactionEvent) => void;
 
-const seatedIn = (state: RoomState) => state.me.role === 'player' && !state.room.autoplay;
+/** Holding a seat, or (at a public table) waiting to take a bot's seat at the next deal. */
+const seatedIn = (state: RoomState) => (state.me.role === 'player' || !!state.room.public) && !state.room.autoplay;
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -73,7 +78,9 @@ export class GameClient {
     latency: null,
     playerId: null,
     name: '',
+    avatar: null,
     serverRoomId: null,
+    serverRoomName: null,
     seated: false,
     roomId: null,
     room: null,
@@ -124,14 +131,15 @@ export class GameClient {
 
   private starting = false;
 
-  async start(name: string) {
+  async start(name: string, avatar: string | null = null) {
     if (this.starting) {
       this.setName(name);
+      if (avatar) this.setAvatar(avatar);
       return;
     }
     // Set synchronously: a second call during the await below must not open a second socket.
     this.starting = true;
-    this.snap = { ...this.snap, name };
+    this.snap = { ...this.snap, name, avatar };
     this.token = await SessionStorage.get();
     blockedStore.load();
 
@@ -145,7 +153,8 @@ export class GameClient {
       randomizationFactor: 0.5,
       timeout: 15000,
       // Read on every attempt so a reconnect always carries the latest token.
-      auth: (cb) => cb({ token: this.token, name: this.snap.name, app_version: APP_VERSION, platform: Platform.OS }),
+      auth: (cb) =>
+        cb({ token: this.token, name: this.snap.name, avatar: this.snap.avatar, app_version: APP_VERSION, platform: Platform.OS }),
     });
     this.socket = socket;
 
@@ -222,12 +231,12 @@ export class GameClient {
   private onState(state: RoomState) {
     if (state.room.id !== this.snap.roomId) {
       // State for a room we navigated away from; remember we are still in it.
-      this.update({ serverRoomId: state.room.id, seated: seatedIn(state) });
+      this.update({ serverRoomId: state.room.id, serverRoomName: state.room.name, seated: seatedIn(state) });
       return;
     }
     const current = this.snap.room;
     if (current && current.room.id === state.room.id && state.v < current.v) return;
-    this.update({ room: this.showRoom(state), roomError: null, serverRoomId: state.room.id, seated: seatedIn(state) });
+    this.update({ room: this.showRoom(state), roomError: null, serverRoomId: state.room.id, serverRoomName: state.room.name, seated: seatedIn(state) });
   }
 
   private onRemoved(roomId: string, reason: string) {
@@ -301,6 +310,12 @@ export class GameClient {
     if (this.socket?.connected) this.request('set_name', { name });
   }
 
+  setAvatar(avatar: string) {
+    if (!avatar || avatar === this.snap.avatar) return;
+    this.update({ avatar });
+    if (this.socket?.connected) this.request('set_avatar', { avatar });
+  }
+
   // ----- lobby ---------------------------------------------------------
 
   watchRooms() {
@@ -320,7 +335,14 @@ export class GameClient {
 
   async createRoom(): Promise<Reply<{ room_id: string }>> {
     const reply = await this.request<{ room_id: string; state: RoomState }>('create_room');
-    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id, seated: seatedIn(reply.state) });
+    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id, serverRoomName: reply.state.room.name, seated: seatedIn(reply.state) });
+    return reply;
+  }
+
+  /** Sit down at a public table the server picks, with bots in the seats nobody holds. */
+  async play(): Promise<Reply<{ room_id: string }>> {
+    const reply = await this.request<{ room_id: string; state: RoomState }>('play');
+    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id, serverRoomName: reply.state.room.name, seated: true });
     return reply;
   }
 
@@ -353,7 +375,7 @@ export class GameClient {
   }
 
   async leaveRoom(): Promise<Reply> {
-    this.update({ roomId: null, room: null, roomError: null, serverRoomId: null, seated: false });
+    this.update({ roomId: null, room: null, roomError: null, serverRoomId: null, serverRoomName: null, seated: false });
     return this.request('leave_room');
   }
 

@@ -34,7 +34,8 @@ import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { betShort, betTitle, figures } from '@/utils/bets';
 import { useTableClient, useTableState } from '../socket';
 import { errorText } from '../net/protocol';
-import { namesOf, tableModel, timelineEvents } from '../net/view';
+import { avatarFor, namesOf, tableModel, timelineEvents } from '../net/view';
+import { Avatar } from '@/components/profile/Avatar';
 import { router, useNavigation, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Icon } from 'react-native-elements';
@@ -186,6 +187,8 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
   const verdictShown = revealStep >= RevealStep.VERDICT;
   // The server starts the next deal on its own when the reveal runs out; pressing the button only hurries it.
   const nextDealIn = useSecondsLeft(game?.phase === 'reveal' && game.deadline ? client.toLocalTime(game.deadline) : null);
+  const nextGameAt = state?.room.public && state.room.status === 'finished' ? state.room.next_game_at ?? null : null;
+  const nextGameIn = useSecondsLeft(nextGameAt ? client.toLocalTime(nextGameAt) : null);
   const inLobby = state?.room.status === 'lobby';
   const newSeats = useNewKeys(inLobby ? state!.players.map((p) => p.id) : [], inLobby);
   const reactions = useReactions(client, state?.room.id, state?.me.id);
@@ -439,6 +442,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
                 <Appear key={player.id} animate={newSeats.has(player.id)} from={{ translateY: 12, blur: 4 }} duration={300}>
                   <View style={[styles.roomRow, index > 0 && styles.roomRowDivider]}>
                     <Text style={[styles.roomSeat, tabularNums]}>{index + 1}</Text>
+                    <Avatar emoji={avatarFor(player)} size={28} />
                     <Text style={[styles.roomPlayer, !player.connected && { color: c.textMuted }]} numberOfLines={1}>
                       {player.name}
                     </Text>
@@ -550,6 +554,9 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
 
   const { players, me, opponents, turnPlayer, reveal, winnerName, iWon, watching, iAmOut, isMyTurn } = model;
   const finished = state.room.status === 'finished';
+  /** A table the server seated us at: games follow one another and nobody hosts. */
+  const isPublic = !!state.room.public;
+  const nextGameLine = nextGameIn !== null ? (nextGameIn > 0 ? `Next game in ${nextGameIn}s` : 'Next game starting…') : 'Next game starts soon';
   const waitingForReady = game?.phase === 'reveal';
   const outAt = state.room.max_hand + 1;
   const cardsLine = `${model.myCards} ${model.myCards === 1 ? 'card' : 'cards'}, out at ${outAt}`;
@@ -564,11 +571,13 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
     statusActive = true;
   } else if (winnerName) {
     statusTitle = iWon ? 'You won' : watching ? 'Game over' : "You're out";
-    statusSubtitle = iWon
-      ? 'Everyone else is out'
-      : state.room.autoplay
-        ? `${winnerName} won · next game starts in a few seconds`
-        : `${winnerName} won`;
+    statusSubtitle = isPublic
+      ? `${iWon ? 'Everyone else is out' : `${winnerName} won`} · ${nextGameLine.charAt(0).toLowerCase()}${nextGameLine.slice(1)}`
+      : iWon
+        ? 'Everyone else is out'
+        : state.room.autoplay
+          ? `${winnerName} won · next game starts in a few seconds`
+          : `${winnerName} won`;
     statusActive = iWon;
   } else if (reveal && !verdictShown && !watching) {
     // Nothing that gives the result away until the verdict lands, not even "You're out".
@@ -579,6 +588,10 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
     statusTitle = 'Watching bots';
     // "Cards revealed" already sits in the header, so say what happens next instead.
     statusSubtitle = turnPlayer ? `${turnPlayer.name}'s turn` : reveal ? 'Next deal starts in a moment' : undefined;
+  } else if (watching && isPublic) {
+    // Waiting to take over a bot's seat, which happens when the next deal starts.
+    statusTitle = 'Taking a seat';
+    statusSubtitle = 'You join at the next deal';
   } else if (watching) {
     statusTitle = 'Spectating';
     statusSubtitle = turnPlayer ? `${turnPlayer.name}'s turn` : undefined;
@@ -801,7 +814,11 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
             {finished ? (
               <>
                 <Button label="Leave" variant="secondary" onPress={leave} style={{ flex: 1 }} />
-                {model.isHost ? (
+                {isPublic ? (
+                  <Text style={[styles.roomHint, tabularNums, { flex: 1.7, alignSelf: 'center', marginBottom: 0 }]}>
+                    {nextGameLine}
+                  </Text>
+                ) : model.isHost ? (
                   <Button
                     label="Play again"
                     onPress={() => hostAction('start_game')}

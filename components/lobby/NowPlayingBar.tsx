@@ -54,7 +54,7 @@ export function NowPlayingBar() {
         key: `live-${liveId}`,
         // A face-up card for a live table, the player's card back for training.
         card: <PlayingCard rank="A" suit="♥" size="md" />,
-        title: live?.name || `Table ${liveId}`,
+        title: live?.name || net.serverRoomName || `Table ${liveId}`,
         detail: live ? `${live.playerCount}/${live.maxPlayers} players · your seat is kept` : 'Your seat is kept',
         live: true,
         action: 'Return to your table',
