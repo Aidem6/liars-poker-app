@@ -26,8 +26,25 @@ def draft_version(app)
   versions(app).find { |v| EDITABLE.include?(v.app_store_state) }
 end
 
-def metadata(name)
-  File.read(File.join(METADATA, name)).strip
+def metadata(name, locale = "en-US")
+  File.read(File.join(File.dirname(METADATA), locale, name)).strip
+end
+
+# Language folders with a store text, English first.
+def locales
+  dirs = Dir[File.join(File.dirname(METADATA), "*", "description.txt")].map { |p| File.basename(File.dirname(p)) }
+  dirs.sort_by { |l| l == "en-US" ? "" : l }
+end
+
+# Swap the app preview video of one device size (one video per size).
+def replace_preview(loc, preview_type, path)
+  loc.get_app_preview_sets.each do |set|
+    next unless set.preview_type == preview_type
+    set.app_previews.each(&:delete!)
+  end
+  set = loc.get_app_preview_sets.find { |s| s.preview_type == preview_type } ||
+        loc.create_app_preview_set(attributes: { previewType: preview_type })
+  Spaceship::ConnectAPI::AppPreview.create(app_preview_set_id: set.id, path: path, wait_for_processing: false)
 end
 
 # Swap the screenshots of one device size for the PNGs given; other sizes stay.
@@ -87,20 +104,55 @@ platform :ios do
     v.select_build(build_id: build.id)
     UI.success("Build #{build_number} selected")
 
-    loc = v.get_app_store_version_localizations.find { |l| l.locale == "en-US" }
-    loc.update(attributes: {
-      whats_new: metadata("release_notes.txt"),
-      description: metadata("description.txt"),
-      promotional_text: metadata("promotional_text.txt"),
-      keywords: metadata("keywords.txt"),
-    })
-    UI.success("Release notes, description, promotional text and keywords set")
+    # Texts for every language folder in fastlane/metadata (en-US, pl, ...).
+    # Name and subtitle live on the app info; the rest on the version.
+    info = app.fetch_edit_app_info
+    UI.user_error!("App info isn't editable right now") unless info
+    version_locs = v.get_app_store_version_localizations
+    info_locs = info.get_app_info_localizations
+    loc = nil
+    locales.each do |locale|
+      version_text = {
+        "description" => metadata("description.txt", locale),
+        "keywords" => metadata("keywords.txt", locale),
+        "promotionalText" => metadata("promotional_text.txt", locale),
+        "supportUrl" => metadata("support_url.txt", locale),
+      }
+      # A first release in a new language has no "What's new".
+      version_text["whatsNew"] = metadata("release_notes.txt", locale) if version_locs.any? { |l| l.locale == locale }
+      vl = version_locs.find { |l| l.locale == locale }
+      if vl
+        vl.update(attributes: version_text.transform_keys { |k| k.gsub(/([A-Z])/) { "_#{$1.downcase}" } })
+      else
+        vl = v.create_app_store_version_localization(attributes: version_text.merge("locale" => locale))
+      end
+      info_text = {
+        "name" => metadata("name.txt", locale),
+        "subtitle" => metadata("subtitle.txt", locale),
+        "privacyPolicyUrl" => metadata("privacy_url.txt", locale),
+      }
+      il = info_locs.find { |l| l.locale == locale }
+      if il
+        il.update(attributes: { name: info_text["name"], subtitle: info_text["subtitle"], privacy_policy_url: info_text["privacyPolicyUrl"] })
+      else
+        info.create_app_info_localization(attributes: info_text.merge("locale" => locale))
+      end
+      UI.success("#{locale}: name, subtitle, description, keywords, promotional text#{version_text['whatsNew'] ? ', release notes' : ''}")
+      loc = vl if locale == "en-US"
+    end
 
+    # Screenshots and videos go on English only; other languages show the English ones.
     replace_screenshots(loc, "APP_IPHONE_67", iphone, also_clear: ["APP_IPHONE_65"])
     UI.success("#{iphone.count} iPhone screenshots uploaded")
     if ipad.any?
       replace_screenshots(loc, "APP_IPAD_PRO_3GEN_129", ipad)
       UI.success("#{ipad.count} iPad screenshots uploaded")
+    end
+    { "IPHONE_67" => "preview-iphone.mp4", "IPAD_PRO_3GEN_129" => "preview-ipad.mp4" }.each do |type, file|
+      path = File.join(shots_dir, file)
+      next unless File.exist?(path)
+      replace_preview(loc, type, path)
+      UI.success("#{type} video uploaded")
     end
   end
 
@@ -156,5 +208,57 @@ platform :ios do
       attributes: { socialMedia: false, sharedLocation: false, datingAndRelationships: false }
     )
     UI.success("Age rating: social media, shared location and dating set to No")
+  end
+end
+
+# Google Play. The service account key lives outside the repo:
+# ~/.google-play/liarspoker-play-key.json
+# Listing texts and pictures are in fastlane/metadata/android/<locale>
+# (title, short_description, full_description, changelogs, images/).
+#   fastlane android check     # can the key reach the app?
+#   fastlane android listing   # push texts, icon, feature graphic, screenshots
+#   fastlane android release aab:path/app.aab   # build to production + listing, one review
+platform :android do
+  PLAY_KEY = File.expand_path("~/.google-play/liarspoker-play-key.json")
+  PLAY_METADATA = File.expand_path("metadata/android", __dir__)
+
+  desc "Check the Play key works for this app"
+  lane :check do
+    validate_play_store_json_key(json_key: PLAY_KEY)
+    UI.success("Play key works")
+  end
+
+  desc "Update the Play Store listing (no new build)"
+  lane :listing do
+    upload_to_play_store(
+      json_key: PLAY_KEY,
+      package_name: BUNDLE_ID,
+      metadata_path: PLAY_METADATA,
+      skip_upload_apk: true,
+      skip_upload_aab: true,
+      skip_upload_changelogs: true,
+      skip_upload_metadata: false,
+      skip_upload_images: false,
+      skip_upload_screenshots: false
+    )
+  end
+
+  desc "Send a build to production together with the listing (text, pictures, screenshots, what's new)"
+  lane :release do |options|
+    aab = options[:aab] || UI.user_error!("Pass aab:path/to/app.aab")
+    upload_to_play_store(
+      json_key: PLAY_KEY,
+      package_name: BUNDLE_ID,
+      metadata_path: PLAY_METADATA,
+      aab: File.expand_path(aab),
+      track: "production",
+      release_status: "completed",
+      skip_upload_apk: true,
+      skip_upload_metadata: false,
+      skip_upload_changelogs: false,
+      skip_upload_images: false,
+      skip_upload_screenshots: false
+    )
+    UI.success("Sent to Google for review. It goes live when Google approves it.")
   end
 end

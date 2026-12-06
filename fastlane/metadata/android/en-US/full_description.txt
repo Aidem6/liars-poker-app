@@ -1,0 +1,28 @@
+Liar's Poker is a bluffing card game where you bet on what's hidden in everyone's hands.
+
+HOW IT WORKS
+Every player holds a few cards, face down. On your turn you name a poker hand that you think is somewhere among all the cards on the table, yours included. The next player either bets a higher hand or calls "Check".
+
+On a check, everyone shows their cards. If the hand is there, whoever checked takes a card. If it isn't, whoever bet it takes a card. Hold too many cards and you're out. The last player left wins.
+
+PLAY IN ONE TAP
+Tap Play and you sit down at a table of four. Empty seats are filled by bots, always shown with a robot picture, and a person who joins takes over a bot's seat at the next deal.
+
+PLAY WITH FRIENDS
+Open a private room and share a 6-letter code, a link or a QR code. The host picks how many cards put a player out.
+
+LEARN AS YOU GO
+• A guided tour with practice hands
+• The rules at a glance, one tap away during a game
+• Training against bots on your phone, with no turn timer
+
+MAKE IT YOURS
+• 76 avatars drawn as 3D emoji
+• Quick reactions: send an emoji or a phrase to the table
+• A profile with your play style and statistics
+• Light and dark themes, including pure black
+
+THE DECK
+A 24-card deck from 9 to ace, and eleven hands from high card up to a straight flush.
+
+Free to play, with no ads and no in-app purchases.

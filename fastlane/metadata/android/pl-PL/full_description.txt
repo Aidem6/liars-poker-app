@@ -1,0 +1,28 @@
+Liar's Poker to karciana gra w blef, w której obstawiasz, co kryje się w kartach wszystkich graczy.
+
+JAK TO DZIAŁA
+Każdy gracz ma kilka zakrytych kart. W swoim ruchu podajesz układ pokerowy, który według ciebie jest gdzieś wśród wszystkich kart na stole, także twoich. Następny gracz przebija wyższym układem albo mówi „Sprawdzam”.
+
+Po sprawdzeniu wszyscy pokazują karty. Jeśli układ jest, kartę dostaje sprawdzający. Jeśli go nie ma, kartę dostaje ten, kto obstawiał. Za dużo kart i odpadasz. Wygrywa ostatni gracz przy stole.
+
+JEDNO DOTKNIĘCIE I GRASZ
+Dotknij Play i siadasz przy stole dla czterech osób. Wolne miejsca zajmują boty, zawsze pokazane z obrazkiem robota, a człowiek, który dołącza, przejmuje miejsce bota od następnego rozdania.
+
+GRAJ ZE ZNAJOMYMI
+Otwórz prywatny pokój i udostępnij 6-literowy kod, link albo kod QR. Gospodarz wybiera, przy ilu kartach się odpada.
+
+UCZ SIĘ W TRAKCIE
+• Samouczek z rozdaniami do przećwiczenia
+• Zasady w skrócie, jedno dotknięcie od stołu, także po polsku
+• Trening z botami na telefonie, bez limitu czasu
+
+PO SWOJEMU
+• 76 avatarów jako emoji 3D
+• Szybkie reakcje: wyślij emoji albo krótkie hasło do stołu
+• Profil z twoim stylem gry i statystykami
+• Jasny i ciemny motyw, także czysto czarny
+
+TALIA
+24 karty od dziewiątki do asa i jedenaście układów od wysokiej karty do pokera.
+
+Aplikacja jest po angielsku, a zasady są też po polsku. Gra jest darmowa, bez reklam i bez zakupów w aplikacji.

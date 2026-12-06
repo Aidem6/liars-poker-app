@@ -1,0 +1,7 @@
+A big update: a new look and a quicker way to play.
+• Play: one tap seats you at a table of 4, with bots in the empty seats until people join.
+• Private rooms: share a 6-letter code, a link or a QR code.
+• Training against bots, with no timer.
+• A guided tour and the rules one tap away.
+• 3D emoji avatars and quick reactions.
+• Profile with your stats, Settings, light and dark themes.
