@@ -5,18 +5,13 @@
  */
 import { DEFAULT_EMOJI_IDS, EMOJI, EMOJI_SLOTS } from '@/components/game/reactions';
 import type { GameClient } from '@/net/client';
+import { AVATAR_EMOJI } from './avatars';
 import { createLocalStore, isRecord, useLocalStore } from './localStore';
 import { applyRoomState, cleanStatsState, emptyStats, StatsState } from './stats';
 
 // ----- look --------------------------------------------------------------
 
-export const AVATAR_EMOJI = [
-  '🙂', '😎', '🤠', '🥸', '🤓', '😈', '🤡', '👻',
-  '🦊', '🐼', '🐸', '🐙', '🦉', '🐯', '🐵', '🐻',
-  '🦄', '🐲', '🤖', '👽', '🎩', '🃏', '🦁', '🐺',
-];
-
-export const AVATAR_COLORS = ['#7C5CC4', '#E5484D', '#F08C3A', '#E8B931', '#3DB37A', '#2CB9B0', '#3E8EF7', '#E86FB0'];
+export { AVATAR_EMOJI } from './avatars';
 
 export type CardFace = 'classic' | 'pixel';
 
@@ -24,7 +19,8 @@ export const CARD_BACK_IDS = ['classic', 'mystic', 'pixel_red', 'pixel_blue'] as
 export type CardBackId = (typeof CARD_BACK_IDS)[number];
 
 export interface Profile {
-  avatar: { emoji: string; color: string };
+  /** A glyph from AVATAR_EMOJI, drawn as a 3D picture. */
+  avatar: { emoji: string };
   /** Reaction ids shown in the in-game picker, in order. */
   emotes: string[];
   cardFace: CardFace;
@@ -34,7 +30,7 @@ export interface Profile {
 const EMOJI_IDS = new Set(EMOJI.map((r) => r.id));
 
 const defaultProfile = (): Profile => ({
-  avatar: { emoji: AVATAR_EMOJI[0], color: AVATAR_COLORS[0] },
+  avatar: { emoji: AVATAR_EMOJI[0] },
   emotes: [...DEFAULT_EMOJI_IDS],
   cardFace: 'classic',
   cardBack: 'classic',
@@ -50,7 +46,6 @@ function cleanProfile(raw: unknown): Profile {
   return {
     avatar: {
       emoji: AVATAR_EMOJI.includes(avatar.emoji) ? avatar.emoji : base.avatar.emoji,
-      color: AVATAR_COLORS.includes(avatar.color) ? avatar.color : base.avatar.color,
     },
     emotes: emotes.length ? emotes : base.emotes,
     cardFace: raw.cardFace === 'pixel' ? 'pixel' : 'classic',

@@ -5,7 +5,14 @@
 import type { TablePlayer, TableReveal } from '@/components/game/TableView';
 import { GameEvent } from '@/types/gameEvents';
 import { BetCard, checkBet, figureIndex, findFigure, parseCard } from '@/utils/bets';
+import { AVATAR_EMOJI } from '@/utils/avatars';
 import { LogEntry, RoomState } from './protocol';
+
+/** What to draw for a player: bots are always the robot; people without a pick get the default face. */
+export const avatarFor = (p: { is_bot?: boolean; avatar?: string | null }) =>
+  p.is_bot ? BOT_AVATAR : p.avatar || AVATAR_EMOJI[0];
+
+export const BOT_AVATAR = '🤖';
 
 export interface TableModel {
   status: RoomState['room']['status'];
@@ -55,9 +62,13 @@ export function tableModel(state: RoomState): TableModel {
 
   let players: TablePlayer[];
   if (finished && state.final) {
+    // Older servers leave is_bot and avatar out of the final table; the seats may still know them.
+    const seats = new Map(state.players.map((p) => [p.id, p]));
     players = state.final.map((p) => ({
       id: p.id,
       name: p.name,
+      isBot: p.is_bot ?? seats.get(p.id)?.is_bot ?? false,
+      avatar: avatarFor({ is_bot: p.is_bot ?? seats.get(p.id)?.is_bot, avatar: p.avatar ?? seats.get(p.id)?.avatar }),
       isYourTurn: false,
       isMe: p.id === meId,
       hand_count: p.cards,
@@ -69,6 +80,8 @@ export function tableModel(state: RoomState): TableModel {
     players = state.players.map((p) => ({
       id: p.id,
       name: p.name,
+      isBot: p.is_bot,
+      avatar: avatarFor(p),
       isYourTurn: playing && game?.phase === 'betting' && game.turn_id === p.id,
       isMe: p.id === meId,
       hand_count: p.cards,

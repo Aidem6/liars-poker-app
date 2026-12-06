@@ -1,125 +1,39 @@
-import { Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
-const VIEW_MODE_KEY = '@liars_poker_view_mode';
-
-/** 'experimental' is the table with dropdowns to pick a bet. */
-export type ViewMode = 'board' | 'timeline' | 'compact' | 'experimental';
+/**
+ * How the game screen looks, saved on this device. One store, so the Settings
+ * screen and a game that is open at the same time always agree.
+ */
+import { createLocalStore, isRecord, useLocalStore } from './localStore';
 
 /**
- * Universal view mode storage that works on both web and mobile
+ * How the experimental table picks a bet: the usual row of hand types ('classic'),
+ * bigger dropdowns below the Check and Bet buttons that open a list of hands drawn
+ * as cards ('list'), or one card you swipe through, bet by bet and hand type by
+ * hand type ('card').
  */
-export const ViewModeStorage = {
-  /**
-   * Get stored view mode preference
-   */
-  async getViewMode(): Promise<ViewMode | null> {
-    try {
-      if (Platform.OS === 'web') {
-        // Web: use localStorage
-        if (typeof window !== 'undefined' && window.localStorage) {
-          return window.localStorage.getItem(VIEW_MODE_KEY) as ViewMode | null;
-        }
-        return null;
-      } else {
-        // Mobile: use AsyncStorage
-        return (await AsyncStorage.getItem(VIEW_MODE_KEY)) as ViewMode | null;
-      }
-    } catch (error) {
-      console.error('Error getting view mode:', error);
-      return null;
-    }
-  },
+export type PickerStyle = 'classic' | 'list' | 'card';
+const PICKER_STYLES: readonly PickerStyle[] = ['classic', 'list', 'card'];
 
-  /**
-   * Save view mode preference
-   */
-  async setViewMode(viewMode: ViewMode): Promise<void> {
-    try {
-      if (Platform.OS === 'web') {
-        // Web: use localStorage
-        if (typeof window !== 'undefined' && window.localStorage) {
-          window.localStorage.setItem(VIEW_MODE_KEY, viewMode);
-        }
-      } else {
-        // Mobile: use AsyncStorage
-        await AsyncStorage.setItem(VIEW_MODE_KEY, viewMode);
-      }
-    } catch (error) {
-      console.error('Error saving view mode:', error);
-    }
-  },
-
-  /**
-   * Clear view mode preference
-   */
-  async clearViewMode(): Promise<void> {
-    try {
-      if (Platform.OS === 'web') {
-        // Web: use localStorage
-        if (typeof window !== 'undefined' && window.localStorage) {
-          window.localStorage.removeItem(VIEW_MODE_KEY);
-        }
-      } else {
-        // Mobile: use AsyncStorage
-        await AsyncStorage.removeItem(VIEW_MODE_KEY);
-      }
-    } catch (error) {
-      console.error('Error clearing view mode:', error);
-    }
-  }
+export type TablePrefs = {
+  /** A list of moves instead of the table (advanced). */
+  timeline: boolean;
+  /** The trial table: bets drawn as cards above each seat, and a choice of bet pickers (advanced). */
+  experimental: boolean;
+  /** The bet picker the experimental table uses. */
+  picker: PickerStyle;
 };
 
-/** A small saved choice out of `allowed`; anything else stored reads as none. */
-function choiceStorage<T extends string>(key: string, allowed: readonly T[]) {
+export const DEFAULT_TABLE_PREFS: TablePrefs = { timeline: false, experimental: false, picker: 'classic' };
+
+export const tablePrefsStore = createLocalStore<TablePrefs>('@liars_poker_table_prefs', (raw) => {
+  if (!isRecord(raw)) return DEFAULT_TABLE_PREFS;
   return {
-    async get(): Promise<T | null> {
-      try {
-        const stored =
-          Platform.OS === 'web'
-            ? typeof window !== 'undefined' && window.localStorage
-              ? window.localStorage.getItem(key)
-              : null
-            : await AsyncStorage.getItem(key);
-        return allowed.includes(stored as T) ? (stored as T) : null;
-      } catch {
-        return null;
-      }
-    },
-
-    async set(value: T): Promise<void> {
-      try {
-        if (Platform.OS === 'web') {
-          if (typeof window !== 'undefined' && window.localStorage) window.localStorage.setItem(key, value);
-        } else {
-          await AsyncStorage.setItem(key, value);
-        }
-      } catch {
-        // A lost preference is not worth an error.
-      }
-    },
+    timeline: raw.timeline === true,
+    experimental: raw.experimental === true,
+    picker: PICKER_STYLES.includes(raw.picker) ? raw.picker : DEFAULT_TABLE_PREFS.picker,
   };
-}
+});
 
-/**
- * How the experimental view picks a bet: the usual row of hand types ('classic'),
- * scroll wheels that open in place ('wheel') or rise to mid-screen ('wheel_float'),
- * dropdowns you hold and slide up ('dropdown'), or bigger dropdowns below the
- * Check and Bet buttons that open a list of hands drawn as cards ('list').
- */
-export type PickerStyle = 'classic' | 'wheel' | 'wheel_float' | 'dropdown' | 'list';
-export const PickerStyleStorage = choiceStorage<PickerStyle>('@liars_poker_picker_style', [
-  'classic',
-  'wheel',
-  'wheel_float',
-  'dropdown',
-  'list',
-]);
+export const useTablePrefs = () => useLocalStore(tablePrefsStore);
 
-/**
- * How the experimental view lays out each opponent: the usual seat ('classic'),
- * without outlines for cards still to come ('held_only'), or with the last bet
- * drawn as cards above the name and the hand below it ('bet_cards'), hidden during a reveal.
- */
-export type SeatStyle = 'classic' | 'held_only' | 'bet_cards';
-export const SeatStyleStorage = choiceStorage<SeatStyle>('@liars_poker_seat_style', ['classic', 'held_only', 'bet_cards']);
+export const setTablePrefs = (change: Partial<TablePrefs>) =>
+  tablePrefsStore.set((prev) => ({ ...prev, ...change }));

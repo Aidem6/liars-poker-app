@@ -1,7 +1,9 @@
 /**
- * How to play: four short steps, three practice hands played on the real
- * table, then the eleven hands from lowest to highest. Opened from the
- * lobby's ? button, its menu, and once on first launch for new players.
+ * How to play: five short steps (the last one tries the game's bet picker),
+ * practice hands played on the real table, then the eleven hands from lowest
+ * to highest. The table and the picker follow the player's table settings, so
+ * they look the same as in their games. Opened from the lobby's ? button, its
+ * menu, the rules sheet in a game, and once on first launch for new players.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StatusBar, Text, View } from 'react-native';
@@ -19,15 +21,18 @@ import HandPanel from '@/components/game/HandPanel';
 import { RevealStep, useRevealSequence } from '@/components/game/useRevealSequence';
 import { useGameClient } from '@/socket';
 import { errorText } from '@/net/protocol';
-import { betShort, betTitle, figureIndex, parseCard } from '@/utils/bets';
+import { betShort, betTitle, figureIndex, findFigure, parseCard } from '@/utils/bets';
 import BetPicker from '@/components/game/BetPicker';
+import BetSelect from '@/components/game/BetSelect';
+import BetCardPicker from '@/components/game/BetCardPicker';
+import { PickerStyle, useTablePrefs } from '@/utils/viewModeStorage';
 import { explainRaise, LADDER, ME_ID, PRACTICE_HANDS, PracticeHand, solvePractice } from '@/utils/tutorial';
 import { InstructionsModal } from './components/instructions/InstructionsModal';
 
 /** check or believe on a judge hand; the bet you made on a raise hand. */
 type Answer = 'check' | 'believe' | string;
 
-const STEPS = ['deal', 'bet', 'raise', 'lose'] as const;
+const STEPS = ['deal', 'bet', 'raise', 'lose', 'pick'] as const;
 type Step = (typeof STEPS)[number];
 
 /** Every page of the tour, in order. */
@@ -64,6 +69,10 @@ export default function HowToPlay() {
   const [showRules, setShowRules] = useState(false);
   const [startingBots, setStartingBots] = useState(false);
   const scroll = useRef<ScrollView>(null);
+  const prefs = useTablePrefs();
+  /** The trial table, as the game shows it (the timeline view has no table, so it gets the usual one). */
+  const experimental = !prefs.timeline && prefs.experimental;
+  const pickerStyle: PickerStyle = experimental ? prefs.picker : 'classic';
   const page = PAGES[pageIndex];
   const last = pageIndex === PAGES.length - 1;
 
@@ -91,25 +100,31 @@ export default function HowToPlay() {
   let body: React.ReactNode;
   let footer: React.ReactNode;
   let picker: React.ReactNode = null;
+  /** The dropdown picker sits under the Bet button, as in a game. */
+  let pickerBelow = false;
+
+  /** The game's own picker: only bets higher than `tableBet` can be chosen. */
+  const tourPicker = (tableBet: string) => (
+    <TourPicker
+      key={pageIndex}
+      style={pickerStyle}
+      firstAvailableFigure={figureIndex(tableBet) + 1}
+      pick={pick}
+      onPick={setPick}
+    />
+  );
+
+  if (page.kind === 'step' && page.step === 'pick') {
+    picker = tourPicker(DEMO_BET);
+  }
 
   if (page.kind === 'practice') {
     const given = answers[page.index];
     const hand = PRACTICE_HANDS[page.index];
-    body = <PracticeTable key={page.index} index={page.index} hand={hand} answer={given} />;
+    body = <PracticeTable key={page.index} index={page.index} hand={hand} answer={given} experimental={experimental} />;
     if (hand.kind === 'raise' && !given) {
-      // The game's own picker: only bets higher than the one on the table can be chosen.
-      picker = (
-        <View style={styles.picker}>
-          <BetPicker
-            chooseFigure={(_cards, name) => {
-              haptic('tap');
-              setPick(name);
-            }}
-            firstAvailableFigure={figureIndex(hand.trail[hand.trail.length - 1]) + 1}
-            activeFigure={pick}
-          />
-        </View>
-      );
+      picker = tourPicker(hand.trail[hand.trail.length - 1]);
+      pickerBelow = pickerStyle === 'list';
     }
     footer = given ? (
       <View style={styles.footerRow}>
@@ -132,7 +147,11 @@ export default function HowToPlay() {
     body = (
       <ScrollView ref={scroll} style={styles.flex} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <Appear key={pageIndex} from={{ translateY: 8 }} duration={260}>
-          {page.kind === 'step' ? <StepPage step={page.step} /> : <HandsPage onOpenRules={() => setShowRules(true)} />}
+          {page.kind === 'step' ? (
+            <StepPage step={page.step} pickerStyle={pickerStyle} pick={pick} />
+          ) : (
+            <HandsPage onOpenRules={() => setShowRules(true)} />
+          )}
         </Appear>
       </ScrollView>
     );
@@ -174,10 +193,11 @@ export default function HowToPlay() {
           </View>
         </View>
         <View style={styles.flex}>{body}</View>
-        {picker}
+        {!pickerBelow && picker}
         <View style={styles.footer}>{footer}</View>
+        {pickerBelow && picker}
       </SafeAreaView>
-      <InstructionsModal visible={showRules} onClose={() => setShowRules(false)} />
+      <InstructionsModal visible={showRules} onClose={() => setShowRules(false)} showTour={false} />
     </View>
   );
 }
@@ -222,6 +242,45 @@ const STEP_TEXT: Record<Step, { title: string; body: React.ReactNode; note?: str
     ),
     note: 'More cards make bigger hands possible, so every card you take helps you bet, and brings you closer to being out.',
   },
+  pick: {
+    title: 'Choose your bet',
+    body: (
+      <>
+        In a game, bets are picked below the table. <B>Tap a hand type</B> in the top row, then <B>tap the cards</B> you
+        want to bet. Nothing is sent until you tap <B>Bet</B>.
+      </>
+    ),
+    note: 'Crossed-out types are too low to beat the bet on the table. Two pair and full house take two taps: one rank, then the other. Try it below.',
+  },
+};
+
+/** The "Choose your bet" step, for the pickers of the trial table (set in Settings). */
+const PICK_TEXT: Record<Exclude<PickerStyle, 'classic'>, { body: React.ReactNode; note: string }> = {
+  list: {
+    body: (
+      <>
+        In a game, bets are picked below the Bet button. <B>Tap the hand type</B> on the left to open a list and choose
+        one, then <B>tap the cards</B> next to it to choose the ranks. Nothing is sent until you tap <B>Bet</B>.
+      </>
+    ),
+    note: 'The lists only offer bets that beat the one on the table. You can also press a button and slide up to an option. Try it below.',
+  },
+  card: {
+    body: (
+      <>
+        In a game, your bet sits on one card below the table. <B>Swipe down</B> on it for a higher bet, up for a lower
+        one, and <B>sideways</B> for another hand type. Nothing is sent until you tap <B>Bet</B>.
+      </>
+    ),
+    note: 'The card only offers bets that beat the one on the table. Tap it to see more bets at once. Try it below.',
+  },
+};
+
+/** One line on how to use the picker, shown above it on the practice hands. */
+const PICKER_HINT: Record<PickerStyle, string> = {
+  classic: 'Tap a hand type, then the cards. Crossed-out types are too low.',
+  list: 'Tap the hand type, then the cards, to choose from a list.',
+  card: 'Swipe the card down for a higher bet, sideways for another hand type.',
 };
 
 function B({ children }: { children: React.ReactNode }) {
@@ -229,13 +288,13 @@ function B({ children }: { children: React.ReactNode }) {
   return <Text style={styles.bold}>{children}</Text>;
 }
 
-function StepPage({ step }: { step: Step }) {
+function StepPage({ step, pickerStyle, pick }: { step: Step; pickerStyle: PickerStyle; pick: string }) {
   const styles = useStyles();
-  const text = STEP_TEXT[step];
+  const text = step === 'pick' && pickerStyle !== 'classic' ? { ...STEP_TEXT.pick, ...PICK_TEXT[pickerStyle] } : STEP_TEXT[step];
   return (
     <View>
       <View style={styles.stage}>
-        <StepVisual step={step} />
+        <StepVisual step={step} pick={pick} />
       </View>
       <Text style={styles.kicker}>{`Step ${STEPS.indexOf(step) + 1} of ${STEPS.length}`}</Text>
       <Text style={[styles.title, balance]} accessibilityRole="header">
@@ -250,7 +309,7 @@ function StepPage({ step }: { step: Step }) {
 /** Things on a step's stage arrive one after another, 70ms apart. */
 const settle = (index: number, from = { translateY: 10, scale: 0.96 }) => ({ from, duration: 300, delay: 120 + index * 70 });
 
-function StepVisual({ step }: { step: Step }) {
+function StepVisual({ step, pick }: { step: Step; pick: string }) {
   const styles = useStyles();
   const c = useColors();
 
@@ -320,6 +379,8 @@ function StepVisual({ step }: { step: Step }) {
     );
   }
 
+  if (step === 'pick') return <PickStage pick={pick} />;
+
   return (
     <View style={styles.group}>
       <View style={styles.cardsRow}>
@@ -335,12 +396,96 @@ function StepVisual({ step }: { step: Step }) {
   );
 }
 
+/** The bet on the table in the picker demo; the picker offers only what beats it. */
+const DEMO_BET = 'pair_J';
+
+/**
+ * The "Choose your bet" stage: the bet on the table and the one chosen in the
+ * picker below it, which is the game's own (see TourPicker).
+ */
+function PickStage({ pick }: { pick: string }) {
+  const styles = useStyles();
+  const c = useColors();
+  const table = findFigure(DEMO_BET)?.cards ?? [];
+  const chosen = findFigure(pick)?.cards ?? [];
+  return (
+    <View style={styles.pickStage}>
+      <View style={styles.group}>
+        <Text style={styles.caption}>Leo bets</Text>
+        <View style={styles.cardsRow}>
+          {table.map((card, at) => (
+            <PlayingCard key={at} rank={card.rank} suit={card.suit} size="md" />
+          ))}
+        </View>
+        <Text style={styles.pickStageBet}>{betTitle(DEMO_BET)}</Text>
+      </View>
+      <MaterialIcons name="arrow-forward" size={18} color={c.textFaint} />
+      <View style={styles.group} accessibilityLiveRegion="polite">
+        <Text style={styles.caption}>You bet</Text>
+        <View style={styles.cardsRow}>
+          {chosen.length > 0 ? (
+            chosen.map((card, at) => <PlayingCard key={`${pick}:${at}`} rank={card.rank} suit={card.suit} size="md" />)
+          ) : (
+            <PlayingCard variant="empty" size="md" />
+          )}
+        </View>
+        <Text style={[styles.pickStageBet, !pick && styles.pickStageEmpty]}>{pick ? betTitle(pick) : 'Pick below'}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** The bet picker the player uses in games, with a line on how to use it. */
+function TourPicker({
+  style,
+  firstAvailableFigure,
+  pick,
+  onPick,
+}: {
+  style: PickerStyle;
+  firstAvailableFigure: number;
+  pick: string;
+  onPick: (name: string) => void;
+}) {
+  const styles = useStyles();
+  return (
+    <View style={[styles.picker, style === 'list' && styles.pickerList]}>
+      <Text style={styles.pickerHint}>{PICKER_HINT[style]}</Text>
+      {style === 'card' ? (
+        <BetCardPicker onChange={onPick} firstAvailableFigure={firstAvailableFigure} />
+      ) : style === 'list' ? (
+        <BetSelect onChange={onPick} firstAvailableFigure={firstAvailableFigure} />
+      ) : (
+        <BetPicker
+          chooseFigure={(_cards, name) => {
+            haptic('tap');
+            onPick(name);
+          }}
+          firstAvailableFigure={firstAvailableFigure}
+          activeFigure={pick}
+        />
+      )}
+    </View>
+  );
+}
+
 // ----- Practice hands ------------------------------------------------------------
 
 /** After you bet, the next player takes this long to check it. */
 const THINK_MS = 1100;
 
-function PracticeTable({ index, hand, answer }: { index: number; hand: PracticeHand; answer: Answer | null }) {
+function PracticeTable({
+  index,
+  hand,
+  answer,
+  experimental,
+}: {
+  index: number;
+  hand: PracticeHand;
+  answer: Answer | null;
+  /** The trial table from Settings: bets drawn as cards above each seat, a smaller hand. */
+  experimental: boolean;
+}) {
   const styles = useStyles();
   const c = useColors();
   const raise = hand.kind === 'raise';
@@ -465,6 +610,7 @@ function PracticeTable({ index, hand, answer }: { index: number; hand: PracticeH
           revealStep={step}
           revealAnimated={animated}
           revealCaption={checkerId ? undefined : `If you had checked ${name(bettorId)}'s bet`}
+          seatStyle={experimental ? 'bet_cards' : 'classic'}
         />
       </View>
       <HandPanel
@@ -475,7 +621,7 @@ function PracticeTable({ index, hand, answer }: { index: number; hand: PracticeH
         highlighted={highlighted}
         spotlight={verdict}
         dealKey={index}
-        size={raise && !answer ? 'lg' : 'xl'}
+        size={experimental || (raise && !answer) ? 'lg' : 'xl'}
       />
     </View>
   );
@@ -516,7 +662,7 @@ function HandsPage({ onOpenRules }: { onOpenRules: () => void }) {
         kind.
       </Text>
       <Pressable onPress={onOpenRules} hitSlop={8} accessibilityRole="button" style={styles.rulesLink}>
-        <Text style={styles.rulesLinkText}>Read the full rules</Text>
+        <Text style={styles.rulesLinkText}>Rules at a glance</Text>
         <MaterialIcons name="chevron-right" size={18} color={c.textMuted} />
       </Pressable>
     </View>
@@ -742,8 +888,35 @@ const useStyles = createStyles((c) => ({
     fontWeight: '500',
     color: c.text,
   },
+  // An open dropdown or bet list floats over the table above, as in a game.
   picker: {
-    paddingTop: 14,
+    paddingTop: 10,
+    gap: 8,
+    zIndex: 10,
+    elevation: 10,
+  },
+  pickerList: {
+    paddingTop: 0,
+    paddingBottom: 12,
+  },
+  pickerHint: {
+    fontSize: theme.font.small,
+    color: c.textMuted,
+    paddingHorizontal: theme.space.xl,
+  },
+  pickStage: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 20,
+  },
+  pickStageBet: {
+    fontSize: theme.font.body,
+    fontWeight: '600',
+    color: c.text,
+  },
+  pickStageEmpty: {
+    fontWeight: '400',
+    color: c.textMuted,
   },
   footer: {
     paddingHorizontal: theme.space.xl,

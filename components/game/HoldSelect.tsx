@@ -23,10 +23,6 @@ interface HoldSelectProps {
   index: number;
   onSelect: (index: number) => void;
   disabled?: boolean;
-  /** Unused: the list always opens just above the button. Accepted so it can stand in for a wheel. */
-  float?: boolean;
-  /** Unused: a dropdown is always one row at rest. Accepted so it can stand in for a wheel. */
-  compact?: boolean;
   style?: object;
   /** Taller buttons and rows, for richer options. */
   buttonHeight?: number;
@@ -74,9 +70,9 @@ const buzz = (native: () => Promise<void>, webMs: number) => {
     // ignore
   }
 };
-const openTick = () => buzz(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft), 6);
-const hoverTick = () => buzz(() => Haptics.selectionAsync(), 4);
-const pickTick = () => buzz(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light), 10);
+export const openTick = () => buzz(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft), 6);
+export const hoverTick = () => buzz(() => Haptics.selectionAsync(), 4);
+export const pickTick = () => buzz(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light), 10);
 
 /**
  * A button showing the current choice. Press it and the options open above it,

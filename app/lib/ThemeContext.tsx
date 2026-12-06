@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useColorScheme } from 'react-native';
-import { ThemeStorage, ThemeMode, DarkStyle, Gutter, DEFAULT_GUTTER } from '@/utils/themeStorage';
+import { ThemeStorage, ThemeMode, DarkStyle, Gutter, DEFAULT_GUTTER, DEFAULT_DARK_STYLE } from '@/utils/themeStorage';
 import { palettes, type ColorScheme, type Palette, type Skin } from '@/constants/theme';
 
 type ThemeContextType = {
@@ -37,7 +37,7 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemColorScheme = useColorScheme();
   const [themeMode, setThemeModeState] = useState<ThemeMode>('system');
-  const [darkStyle, setDarkStyleState] = useState<DarkStyle>('default');
+  const [darkStyle, setDarkStyleState] = useState<DarkStyle>(DEFAULT_DARK_STYLE);
   const [gutter, setGutterState] = useState<Gutter>(DEFAULT_GUTTER);
 
   useEffect(() => {
@@ -118,7 +118,8 @@ export function useResolvedScheme(): ColorScheme {
 export function useResolvedSkin(): Skin {
   const context = useContext(ThemeContext);
   const scheme = useResolvedScheme();
-  return context?.skin ?? scheme;
+  // Outside the provider, dark means the default dark look: pure black.
+  return context?.skin ?? (scheme === 'dark' && DEFAULT_DARK_STYLE === 'black' ? 'black' : scheme);
 }
 
 /** The side margin in use, or the default outside the provider. */

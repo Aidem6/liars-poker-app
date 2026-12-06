@@ -35,6 +35,14 @@ describe('how to play', () => {
     expect(explainRaise(raise, result, 'Nora').text).toContain('Only 1 of 2 on the table.');
   });
 
+  it('the two pair your own cards hold is safe, and a higher one is not', () => {
+    const twoPair = PRACTICE_HANDS.filter((hand) => hand.kind === 'raise')[1];
+    const safe = solvePractice(twoPair, 'two_pair_K_T');
+    expect(explainRaise(twoPair, safe, 'Theo')).toMatchObject({ right: true, title: 'Safe bet. Theo takes a card.' });
+    const greedy = solvePractice(twoPair, 'two_pair_A_K');
+    expect(greedy.betWasTrue).toBe(false);
+  });
+
   it('lists all eleven hands', () => {
     expect(LADDER).toHaveLength(11);
   });

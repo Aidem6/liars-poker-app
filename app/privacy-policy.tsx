@@ -31,66 +31,63 @@ export default function PrivacyPolicy() {
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <Text style={[styles.lastUpdated, { color: colors.border }]}>
-          Last updated: November 2024
+          Last updated: December 2026
         </Text>
 
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>1. Introduction</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>1. The short version</Text>
         <Text style={[styles.paragraph, { color: colors.text }]}>
-          Welcome to Liar's Poker App. We respect your privacy and are committed to protecting your personal data. This privacy policy explains how we collect, use, and safeguard your information when you use our application.
+          Liar's Poker has no accounts, no ads and no tracking. To play, you pick a name and a picture. We keep what is needed to run games, keep them fair and fix problems, and we never sell it.
         </Text>
 
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>2. Information We Collect</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>2. What we collect</Text>
         <Text style={[styles.paragraph, { color: colors.text }]}>
-          We collect the following types of information:{'\n\n'}
-          • <Text style={styles.bold}>Account Information:</Text> Email address, username, and password when you create an account.{'\n\n'}
-          • <Text style={styles.bold}>Profile Information:</Text> Profile picture and any other information you choose to add to your profile.{'\n\n'}
-          • <Text style={styles.bold}>Game Data:</Text> Game statistics, scores, and gameplay history.{'\n\n'}
-          • <Text style={styles.bold}>Device Information:</Text> Device type, operating system, and app version for troubleshooting purposes.
+          We collect the following:{'\n\n'}
+          • <Text style={styles.bold}>Your name and picture:</Text> the name and emoji picture you choose. Other players at your table see them, and our game server keeps them with your player ID.{'\n\n'}
+          • <Text style={styles.bold}>A player ID:</Text> a random code made on your device the first time you play. It links your games together and is not tied to your real identity.{'\n\n'}
+          • <Text style={styles.bold}>Game activity:</Text> what happens in games you play, such as bets, checks, results and times. We use it to run games, show statistics and understand how the game is played.{'\n\n'}
+          • <Text style={styles.bold}>Reports:</Text> if you report a player, we keep your player ID, their player ID and name, the table, the reason and any note you add. Names refused by our name filter are kept so we can review them.{'\n\n'}
+          • <Text style={styles.bold}>Feedback and bug reports:</Text> only when you send them: your message, the screen you were on and the app version, plus an email address, screenshot or debug log if you choose to add them.{'\n\n'}
+          • <Text style={styles.bold}>Error reports:</Text> when something goes wrong, the app sends the error, your device's system and version, the app version and the state of your connection, including your player ID and table code.
         </Text>
 
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>3. How We Use Your Information</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>3. What stays on your device</Text>
         <Text style={[styles.paragraph, { color: colors.text }]}>
-          We use your information to:{'\n\n'}
-          • Provide and maintain our service{'\n'}
-          • Allow you to participate in games with other players{'\n'}
-          • Send you important updates about the app{'\n'}
-          • Improve and optimize our application{'\n'}
-          • Respond to your requests and support needs
+          Your settings, the players you block and your personal statistics are saved only on your device. Deleting the app deletes them.{'\n\n'}The camera is used only to scan a table's QR code. Pictures are not saved or sent anywhere.
         </Text>
 
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>4. Data Storage and Security</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>4. What we don't do</Text>
         <Text style={[styles.paragraph, { color: colors.text }]}>
-          Your data is stored securely using industry-standard encryption. We use PocketBase as our backend service, which implements secure data storage practices. We do not sell your personal information to third parties.
+          • No ads and no in-app purchases{'\n'}• No tracking across other apps or websites{'\n'}• No analytics or advertising companies{'\n'}• No location, contacts or photos{'\n'}• We never sell your information
         </Text>
 
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>5. Data Retention</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>5. Where it is kept</Text>
         <Text style={[styles.paragraph, { color: colors.text }]}>
-          We retain your personal data for as long as your account is active. You can request deletion of your account and all associated data at any time through the Settings page.
+          Game data is kept on our own game server. Feedback, bug reports and error reports are kept in our own database. Connections to both are encrypted.
         </Text>
 
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>6. Your Rights</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>6. How long we keep it</Text>
         <Text style={[styles.paragraph, { color: colors.text }]}>
-          You have the right to:{'\n\n'}
-          • Access your personal data{'\n'}
-          • Correct inaccurate data{'\n'}
-          • Request deletion of your data{'\n'}
-          • Export your data{'\n'}
-          • Withdraw consent at any time
+          Game activity is kept so statistics stay correct and we can deal with abuse. Feedback and reports are kept until they are handled, and may then be kept as a record. We delete data on request (see below).
         </Text>
 
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>7. Children's Privacy</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>7. Your choices</Text>
         <Text style={[styles.paragraph, { color: colors.text }]}>
-          Our service is not intended for children under 13. We do not knowingly collect personal information from children under 13. If you believe we have collected such information, please contact us.
+          • Change your name and picture at any time{'\n'}• Block players so you don't see their reactions{'\n'}• Ask us to show or delete what we hold about you: send a message with Send feedback in the app and include your player name{'\n'}• Delete the app to remove everything stored on your device
         </Text>
 
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>8. Changes to This Policy</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>8. Children</Text>
         <Text style={[styles.paragraph, { color: colors.text }]}>
-          We may update this privacy policy from time to time. We will notify you of any changes by posting the new policy on this page and updating the "Last updated" date.
+          The app doesn't ask for anyone's age or contact details. If you think a child has sent us personal information, for example in feedback, contact us and we will delete it.
         </Text>
 
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>9. Contact Us</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>9. Changes to this policy</Text>
         <Text style={[styles.paragraph, { color: colors.text }]}>
-          If you have any questions about this privacy policy or our data practices, please contact us through the feedback option in the app.
+          When this policy changes, we update this page and the date at the top.
+        </Text>
+
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>10. Contact</Text>
+        <Text style={[styles.paragraph, { color: colors.text }]}>
+          Questions about this policy or your data? Use Send feedback in the app.
         </Text>
 
         <View style={styles.bottomPadding} />

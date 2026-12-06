@@ -20,6 +20,7 @@ import { Icon } from 'react-native-elements';
 import { PressableScale } from '@/components/ui/Button';
 import { elevation, theme } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
+import { Emoji } from '@/components/ui/Emoji';
 
 const COLUMNS = 4;
 const SLOT_HEIGHT = 60;
@@ -262,7 +263,7 @@ function DraggableEmoji({
             if (event.nativeEvent.actionName === 'moveLater') onStep(id, 1);
           }}
         >
-          <Text style={styles.slotEmoji}>{item.glyph}</Text>
+          <Emoji glyph={item.glyph} size={40} />
           <View style={styles.removeBadge}>
             <Icon name="close" size={11} color={c.text} />
           </View>
@@ -318,10 +319,6 @@ const useStyles = createStyles((c) => ({
   },
   slotHover: {
     backgroundColor: c.surfaceRaised,
-  },
-  slotEmoji: {
-    fontSize: 32,
-    lineHeight: 40,
   },
   removeBadge: {
     position: 'absolute',

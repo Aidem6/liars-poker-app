@@ -1,6 +1,7 @@
 /**
  * Content for the How to play tour: three practice hands and the hand ladder.
- * The practice hands match the ones on the landing page (public/home).
+ * The first four practice hands match the ones on the landing page
+ * (public/home); the last one teaches the two-tap bets in the picker.
  */
 import { BetCard, BetCheck, checkBet, parseCard, RevealedCard } from './bets';
 import { createLocalStore } from './localStore';
@@ -86,6 +87,18 @@ export const PRACTICE_HANDS: PracticeHand[] = [
     trail: ['pair_J', 'small_straight'],
     outAt: 7,
     why: "A straight needs five cards and only four are on the table. It can't be there, so always check a bet like this.",
+  },
+  {
+    kind: 'raise',
+    intro:
+      'Later in a game, you hold four cards: two kings and two tens. Theo bets a pair of aces. Bet the two pair your cards prove: under Two pair, tap the kings, then the tens.',
+    opponents: [{ id: 'theo', name: 'Theo', hand: ['A♠'], bet: 'pair_A' }],
+    me: ['K♥', 'K♣', '10♦', '10♠'],
+    bettorId: 'theo',
+    trail: ['pair_K', 'pair_A'],
+    outAt: 7,
+    checkerId: 'theo',
+    safeHint: 'Your own kings and tens made two pair, kings and tens, a sure bet.',
   },
 ];
 

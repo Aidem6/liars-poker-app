@@ -22,6 +22,7 @@ import { rankOf } from '@/utils/stats';
 import { useGameClient } from '@/socket';
 import { pb } from '../lib/pocketbase';
 import { FeedbackButton } from '../components/feedback/FeedbackButton';
+import { Emoji } from '@/components/ui/Emoji';
 
 export default function ProfileScreen() {
   const styles = useStyles();
@@ -66,17 +67,15 @@ export default function ProfileScreen() {
           <View style={styles.column}>
             <View style={styles.topBar}>
               <FeedbackButton screenName="Profile" />
-              {signedIn && (
-                <TouchableOpacity
-                  onPress={() => router.push('/settings')}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Account settings"
-                  style={styles.topButton}
-                >
-                  <Icon name="settings" size={22} color={c.text} />
-                </TouchableOpacity>
-              )}
+              <TouchableOpacity
+                onPress={() => router.push('/settings')}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Settings"
+                style={styles.topButton}
+              >
+                <Icon name="settings" size={22} color={c.text} />
+              </TouchableOpacity>
             </View>
 
             {/* Who you are */}
@@ -86,7 +85,7 @@ export default function ProfileScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Edit name and picture"
               >
-                <Avatar emoji={profile.avatar.emoji} color={profile.avatar.color} />
+                <Avatar emoji={profile.avatar.emoji} />
                 <View style={styles.editBadge}>
                   <Icon name="edit" size={16} color={c.onPrimary} />
                 </View>
@@ -110,7 +109,7 @@ export default function ProfileScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={`Emotes, ${profile.emotes.length} of ${EMOJI.length} in your picker`}
               >
-                <Text style={styles.tileEmoji}>{emotePreview}</Text>
+                <Emoji glyph={emotePreview} size={32} />
                 <View style={styles.tileText}>
                   <Text style={styles.tileTitle}>Emotes</Text>
                   <Text style={styles.tileSub}>
@@ -141,7 +140,7 @@ export default function ProfileScreen() {
 
             {/* Rank, from games won */}
             <View style={styles.tile} accessible accessibilityLabel={`Rank ${rank.name}${next ? `, ${next.wins - stats.wins} wins to ${next.name}` : ''}`}>
-              <Text style={styles.rankEmoji}>{rank.emoji}</Text>
+              <Emoji glyph={rank.emoji} size={32} />
               <View style={styles.tileText}>
                 <Text style={styles.tileTitle}>{rank.name}</Text>
                 <Text style={styles.tileSub}>
@@ -248,10 +247,6 @@ const useStyles = createStyles((c, l) => ({
     flex: 1,
     minWidth: 0,
   },
-  tileEmoji: {
-    fontSize: 26,
-    lineHeight: 32,
-  },
   tileText: {
     flex: 1,
     minWidth: 0,
@@ -272,10 +267,6 @@ const useStyles = createStyles((c, l) => ({
   miniFront: {
     marginLeft: -8,
     transform: [{ rotate: '8deg' }],
-  },
-  rankEmoji: {
-    fontSize: 26,
-    lineHeight: 32,
   },
   progressTrack: {
     width: 96,

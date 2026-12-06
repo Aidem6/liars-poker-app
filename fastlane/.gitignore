@@ -1,0 +1,5 @@
+# Reviewer contact details are personal: keep them out of git.
+metadata/review_information/
+screenshots-current/
+report.xml
+README.md

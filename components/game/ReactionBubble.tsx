@@ -9,6 +9,7 @@ import { createStyles } from '@/hooks/useThemedStyles';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { EASE_OUT } from '@/components/ui/motion';
 import { EmojiMotion, Reaction, REACTION_SHOWN_MS, reactionText } from './reactions';
+import { Emoji } from '@/components/ui/Emoji';
 
 const native = Platform.OS !== 'web';
 /** Sized so a bubble over a seat fits between the top of the table and the player's name. */
@@ -50,12 +51,12 @@ function MovingEmoji({ glyph, motion, size }: { glyph: string; motion: EmojiMoti
     return () => loop.stop();
   }, [reduced, motion]);
   return (
-    <Animated.Text
-      style={{ fontSize: size, lineHeight: size * 1.2, transform: reduced ? [] : (motionTransform(motion, t) as any) }}
+    <Animated.View
+      style={{ transform: reduced ? [] : (motionTransform(motion, t) as any) }}
       accessible={false}
     >
-      {glyph}
-    </Animated.Text>
+      <Emoji glyph={glyph} size={Math.round(size * 1.2)} />
+    </Animated.View>
   );
 }
 
@@ -63,14 +64,14 @@ interface ReactionBubbleProps {
   reaction: Reaction;
   /** Who sent it, shown above the text where the bubble is not next to their seat. */
   name?: string;
-  /** Which way the tail points: at the player the bubble belongs to. */
+  /** Which way the tail points, at the player the bubble belongs to; none by default (it covers the emoji). */
   tail?: 'down' | 'up' | 'none';
   /** lg over your own hand, md over a seat, sm on a crowded table or in a list. */
   size?: 'lg' | 'md' | 'sm';
   style?: StyleProp<ViewStyle>;
 }
 
-export default function ReactionBubble({ reaction, name, tail = 'down', size = 'lg', style }: ReactionBubbleProps) {
+export default function ReactionBubble({ reaction, name, tail = 'none', size = 'lg', style }: ReactionBubbleProps) {
   const styles = useStyles();
   const reduced = useReducedMotion();
   const enter = useRef(new Animated.Value(0)).current;

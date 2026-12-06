@@ -13,6 +13,8 @@ export interface SeatState {
   id: string;
   name: string;
   is_bot: boolean;
+  /** The emoji the player picked (🤖 for bots); missing from older servers, null for the app's default. */
+  avatar?: string | null;
   /** Still a member of the room (false once they left). */
   present: boolean;
   connected: boolean;
@@ -93,15 +95,27 @@ export interface RoomState {
     games_played: number;
     /** A bot match that restarts itself. */
     autoplay?: boolean;
+    /** A table the server seats people at (Play): bots hold the free seats, games follow one another, nobody hosts. */
+    public?: boolean;
+    /** Public tables, after a game: when the next one starts (server clock, epoch ms). */
+    next_game_at?: number | null;
     /** A Training game played on this phone, never sent by the server. */
     training?: 'full' | 'mini';
   };
   me: { id: string; role: 'player' | 'spectator'; is_host: boolean };
   players: SeatState[];
-  spectators: { id: string; name: string; connected: boolean }[];
+  spectators: { id: string; name: string; connected: boolean; avatar?: string | null }[];
   game: GameState | null;
   /** Final table of the last game, present while the room is "finished". */
-  final?: { id: string; name: string; cards: number; out: boolean; out_reason: string | null }[];
+  final?: {
+    id: string;
+    name: string;
+    cards: number;
+    out: boolean;
+    out_reason: string | null;
+    is_bot?: boolean;
+    avatar?: string | null;
+  }[];
   log: LogEntry[];
 }
 
@@ -162,6 +176,7 @@ export const ERROR_TEXT: Record<string, string> = {
   player_not_found: 'That player is not here',
   bad_max_hand: 'That card limit is not possible',
   bad_reaction: 'That reaction does not exist',
+  bad_avatar: "That picture can't be used",
   name_not_allowed: "That name isn't allowed. Please pick another one",
   name_locked: "Your name was set by a moderator and can't be changed",
   already_reported: 'You already reported this player. Thanks, we are on it',

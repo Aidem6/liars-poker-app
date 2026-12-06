@@ -5,8 +5,7 @@ import {
   Text,
   View,
   Platform,
-  FlatList,
-  ListRenderItem,
+  ScrollView,
   TouchableOpacity,
   Pressable,
   Modal,
@@ -23,11 +22,11 @@ import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { useClientState, useGameClient } from '@/socket';
-import { errorText, RoomSummary } from '@/net/protocol';
+import { errorText } from '@/net/protocol';
 import { Icon } from 'react-native-elements';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { JoinRoomSheet } from '@/components/lobby/JoinRoomSheet';
-import { Appear, useNewKeys } from '@/components/ui/motion';
+import { Appear } from '@/components/ui/motion';
 import { router, useFocusEffect } from 'expo-router';
 import { pb } from '../lib/pocketbase';
 import { UsernameStorage } from '@/utils/usernameStorage';
@@ -42,13 +41,13 @@ import { TrainingSheet } from '@/training/TrainingSheet';
 import { trainingClient, trainingSave, TrainingMode } from '@/training/session';
 import { useLocalStore } from '@/utils/localStore';
 import { Avatar } from '@/components/profile/Avatar';
+import { EditProfileSheet } from '@/components/profile/EditProfileSheet';
 import { PressableScale } from '@/components/ui/Button';
-import { useProfile, useStats } from '@/utils/profileStore';
+import { updateProfile, useProfile, useStats } from '@/utils/profileStore';
 import { rankOf } from '@/utils/stats';
 // @ts-ignore
 import QRCode from 'react-qr-code';
-
-type DynamicRoom = RoomSummary;
+import { Emoji } from '@/components/ui/Emoji';
 
 const WIDE_BREAKPOINT = 768;
 /** The lobby is a list, so it may run a little wider than the game column on big screens. */
@@ -72,7 +71,7 @@ function Tilted({ deg, x = 0, y = 0, children }: { deg: number; x?: number; y?: 
   return <View style={{ transform: [{ translateX: x }, { translateY: y }, { rotate: `${deg}deg` }] }}>{children}</View>;
 }
 
-/** Create room: a fanned hand, with the player's own card back behind. */
+/** Play: a fanned hand, with the player's own card back behind. */
 function HandArt() {
   return (
     <View style={{ flexDirection: 'row' }}>
@@ -113,8 +112,8 @@ function CodeArt() {
   );
 }
 
-/** Watch how bots play: three face-down hands. */
-function BotsArt() {
+/** Private room: three face-down hands, one table for you and your friends. */
+function FriendsArt() {
   return (
     <View style={{ flexDirection: 'row' }}>
       <Tilted deg={-10}>
@@ -190,7 +189,7 @@ function RankRing({ emoji, progress, track, fill, size = 64 }: { emoji: string; 
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
       </Svg>
-      <Text style={{ fontSize: size * 0.4 }}>{emoji}</Text>
+      <Emoji glyph={emoji} size={Math.round(size * 0.5)} />
     </View>
   );
 }
@@ -200,12 +199,13 @@ function Home() {
   const c = useColors();
   const client = useGameClient();
   const net = useClientState();
-  const rooms = net.rooms;
   const [isCreatingRoom, setIsCreatingRoom] = useState(false);
+  const [isFindingTable, setIsFindingTable] = useState(false);
   const [username, setUsername] = useState<string>('');
   const [showUsernameModal, setShowUsernameModal] = useState(false);
   const [tempUsername, setTempUsername] = useState<string>('');
-  const [isEditingUsername, setIsEditingUsername] = useState(false);
+  /** The name and picture editor, opened from the name at the top. */
+  const [editingProfile, setEditingProfile] = useState(false);
   const [showQRModal, setShowQRModal] = useState(false);
   const [selectedStoreUrl, setSelectedStoreUrl] = useState<string>('');
   const [selectedStoreName, setSelectedStoreName] = useState<string>('');
@@ -219,7 +219,6 @@ function Home() {
   const { width } = useWindowDimensions();
   /** Laptops and tablets: actions sit under the title instead of a thumb-reach footer. */
   const wide = width >= WIDE_BREAKPOINT;
-  const newRooms = useNewKeys(rooms.map((room) => room.id));
   const profile = useProfile();
   const stats = useStats();
   const { rank, next, progress } = rankOf(stats.wins);
@@ -255,17 +254,34 @@ function Home() {
     loadUserData();
   }, []);
 
-  // Keep the room list live while this screen is visible.
   useFocusEffect(
     React.useCallback(() => {
       // The name may have been changed on the profile tab.
       if (!pb.authStore.isValid) {
         UsernameStorage.getUsername().then((stored) => stored && setUsername(stored));
       }
-      client.watchRooms();
-      return () => client.unwatchRooms();
-    }, [client]),
+    }, []),
   );
+
+  /** Play: the server seats us at a public table, with bots in the seats nobody holds. */
+  const handlePlay = async () => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    if (!username) {
+      setShowUsernameModal(true);
+      return;
+    }
+    setIsFindingTable(true);
+    client.setName(username);
+    const reply = await client.play();
+    setIsFindingTable(false);
+    if (reply.ok) {
+      router.push(`/game?roomId=${reply.room_id}`);
+    } else {
+      alert(errorText(reply.error));
+    }
+  };
 
   const handleCreateRoom = async () => {
     if (Platform.OS !== 'web') {
@@ -286,7 +302,6 @@ function Home() {
     }
   };
 
-  const [isStartingBots, setIsStartingBots] = useState(false);
 
   const openTraining = () => {
     if (Platform.OS !== 'web') {
@@ -311,20 +326,6 @@ function Home() {
     router.push('/training');
   };
 
-  const handleWatchBots = async () => {
-    if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-    setIsStartingBots(true);
-    const reply = await client.watchBots(4);
-    setIsStartingBots(false);
-    if (reply.ok) {
-      router.push(`/game?roomId=${reply.room_id}`);
-    } else {
-      alert(errorText(reply.error));
-    }
-  };
-
   const tempNameError = nameProblem(tempUsername);
   const handleSaveUsername = async () => {
     if (tempUsername.trim() && !tempNameError) {
@@ -333,13 +334,12 @@ function Home() {
       client.setName(tempUsername.trim());
       setTempUsername('');
       // A new player is asked once whether they know the game; it isn't regular poker.
-      const asked = !isEditingUsername && (await rulesPromptStore.load());
-      if (!isEditingUsername && !asked) {
+      const asked = await rulesPromptStore.load();
+      if (!asked) {
         setWelcomeStep('rules');
       } else {
         setShowUsernameModal(false);
       }
-      setIsEditingUsername(false);
     }
   };
 
@@ -361,9 +361,17 @@ function Home() {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-    setTempUsername(username);
-    setIsEditingUsername(true);
-    setShowUsernameModal(true);
+    setEditingProfile(true);
+  };
+
+  const saveProfile = async (nextName: string, avatar: typeof profile.avatar) => {
+    updateProfile({ avatar });
+    if (nextName && nextName !== username) {
+      await UsernameStorage.setUsername(nextName);
+      setUsername(nextName);
+      client.setName(nextName);
+    }
+    setEditingProfile(false);
   };
 
   const handleJoinRoom = (roomId: string) => {
@@ -396,58 +404,21 @@ function Home() {
     }
   };
 
-  const renderDynamicRoom: ListRenderItem<DynamicRoom> = ({ item, index }) => {
-    // Your own table (you still have a seat) reads as yours, not as one to watch.
-    const mine = net.seated && item.id === net.serverRoomId;
-    const canJoinAsPlayer = mine || (item.status === 'waiting' && item.playerCount < item.maxPlayers);
-    const canSpectate = !mine && item.status === 'in_progress';
-    const canJoin = canJoinAsPlayer || canSpectate;
-    const status = mine ? 'Your seat' : canJoinAsPlayer ? 'Open' : canSpectate ? 'Playing' : 'Full';
-
-    return (
-      // A table that opens while you watch slides in; the ones already listed stay still.
-      <Appear animate={newRooms.has(item.id)} from={{ translateY: 12, blur: 4 }} duration={300} delay={Math.min(index, 4) * 40}>
-        <Pressable
-          style={(state) => [
-            styles.roomRow,
-            canJoin && ((state as { hovered?: boolean }).hovered || state.pressed) && styles.roomRowHover,
-            !canJoin && styles.roomRowDisabled,
-          ]}
-          onPress={() => canJoin && handleJoinRoom(item.id)}
-          disabled={!canJoin}
-          accessibilityRole="button"
-          accessibilityLabel={`${item.name}, ${status}, ${item.playerCount} of ${item.maxPlayers} players`}
-        >
-          <View style={styles.roomMain}>
-            <Text style={styles.roomName} numberOfLines={1}>{item.name}</Text>
-            <Text style={styles.roomMeta} numberOfLines={1}>
-              {`${item.creator} · ${item.playerCount}/${item.maxPlayers} players`}
-            </Text>
-          </View>
-          <View style={styles.roomSide}>
-            <View style={[styles.statusDot, { backgroundColor: canJoinAsPlayer ? c.green : canSpectate ? c.amber : c.textFaint }]} />
-            <Text style={styles.roomStatus}>{canSpectate ? 'Watch' : status}</Text>
-            {canJoin && <Icon name="chevron-right" size={20} color={c.textFaint} />}
-          </View>
-        </Pressable>
-      </Appear>
-    );
-  };
-
   // Playing online is the main thing, so it gets the big card; the other three are tiles under it.
   const modes: ModeCardProps[] = [
     {
       art: <HandArt />,
-      title: 'Create room',
-      text: 'Start a table, invite friends',
-      onPress: handleCreateRoom,
-      loading: isCreatingRoom,
+      title: 'Play',
+      text: 'Sit down at a table now',
+      onPress: handlePlay,
+      loading: isFindingTable,
     },
     {
-      art: <TrainingArt />,
-      title: 'Training',
-      text: 'You against bots, with no timer',
-      onPress: openTraining,
+      art: <FriendsArt />,
+      title: 'Private room',
+      text: 'A table for you and friends, with a code to share',
+      onPress: handleCreateRoom,
+      loading: isCreatingRoom,
     },
     {
       art: <CodeArt />,
@@ -456,11 +427,10 @@ function Home() {
       onPress: openJoin,
     },
     {
-      art: <BotsArt />,
-      title: 'Watch how bots play',
-      text: 'See four bots play a game',
-      onPress: handleWatchBots,
-      loading: isStartingBots,
+      art: <TrainingArt />,
+      title: 'Training',
+      text: 'You against bots, with no timer',
+      onPress: openTraining,
     },
   ];
   const [mainMode, ...otherModes] = modes;
@@ -475,10 +445,10 @@ function Home() {
             hitSlop={6}
             accessibilityRole="button"
             accessibilityLabel={
-              pb.authStore.isValid ? `Playing as ${username}. Open profile` : `Playing as ${username || 'Guest'}. Change name`
+              pb.authStore.isValid ? `Playing as ${username}. Open profile` : `Playing as ${username || 'Guest'}. Change name and picture`
             }
           >
-            <Avatar emoji={profile.avatar.emoji} color={profile.avatar.color} size={32} />
+            <Avatar emoji={profile.avatar.emoji} size={32} />
             <Text style={styles.nameText} numberOfLines={1}>{username || 'Guest'}</Text>
             {!pb.authStore.isValid && <MaterialIcons name="edit" size={15} color={c.textMuted} />}
           </Pressable>
@@ -542,11 +512,6 @@ function Home() {
           </Text>
         </Appear>
       )}
-
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Open tables</Text>
-        <Text style={styles.sectionCount}>{rooms.length > 0 ? rooms.length : ''}</Text>
-      </View>
     </View>
   );
 
@@ -554,24 +519,9 @@ function Home() {
     <View style={styles.container}>
       <StatusBar barStyle={c.scheme === 'light' ? 'dark-content' : 'light-content'} backgroundColor="transparent" translucent />
       <SafeAreaView edges={['top']} style={[styles.column, wide && styles.columnWide]}>
-        <FlatList
-          data={rooms}
-          renderItem={renderDynamicRoom}
-          keyExtractor={(item: DynamicRoom) => item.id}
-          style={styles.list}
-          contentContainerStyle={styles.roomList}
-          showsVerticalScrollIndicator={false}
-          ListHeaderComponent={header}
-          ListEmptyComponent={
-            <Appear duration={300} style={styles.emptyContainer}>
-              <Text style={styles.emptyTitle}>No tables open</Text>
-              <Text style={styles.emptyText}>
-                Create one and invite friends with its code, or add bots to practise.
-              </Text>
-            </Appear>
-          }
-          ListFooterComponent={
-            Platform.OS === 'web' ? (
+        <ScrollView style={styles.list} contentContainerStyle={styles.roomList} showsVerticalScrollIndicator={false}>
+          {header}
+          {Platform.OS === 'web' ? (
               <View style={styles.storeLinks}>
                 <Text style={styles.storeLinksTitle}>Get the app</Text>
                 <TouchableOpacity
@@ -585,9 +535,8 @@ function Home() {
                   <Text style={styles.storeLink}>Google Play</Text>
                 </TouchableOpacity>
               </View>
-            ) : null
-          }
-        />
+            ) : null}
+        </ScrollView>
       </SafeAreaView>
 
       <TrainingSheet
@@ -605,7 +554,7 @@ function Home() {
           setShowJoin(false);
           handleJoinRoom(code);
         }}
-        rooms={rooms}
+        rooms={net.rooms}
       />
 
       {/* Username Modal */}
@@ -614,7 +563,7 @@ function Home() {
         transparent
         animationType="fade"
         onRequestClose={() =>
-          welcomeStep === 'rules' ? answerRulesPrompt(false) : !isEditingUsername && setShowUsernameModal(false)
+          welcomeStep === 'rules' && answerRulesPrompt(false)
         }
         statusBarTranslucent
       >
@@ -646,9 +595,7 @@ function Home() {
             </Appear>
           ) : (
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>
-              {isEditingUsername ? 'Change your name' : 'Choose a name'}
-            </Text>
+            <Text style={styles.modalTitle}>Choose a name</Text>
             <Text style={styles.modalDescription}>
               This is how other players will see you at the table.
             </Text>
@@ -667,20 +614,8 @@ function Home() {
               </Text>
             )}
             <View style={styles.modalButtons}>
-              {isEditingUsername && (
-                <Button
-                  label="Cancel"
-                  variant="secondary"
-                  onPress={() => {
-                    setShowUsernameModal(false);
-                    setIsEditingUsername(false);
-                    setTempUsername('');
-                  }}
-                  style={{ flex: 1 }}
-                />
-              )}
               <Button
-                label={isEditingUsername ? 'Save' : 'Continue'}
+                label="Continue"
                 onPress={handleSaveUsername}
                 disabled={!tempUsername.trim() || !!tempNameError}
                 style={{ flex: 1 }}
@@ -690,6 +625,15 @@ function Home() {
           )}
         </KeyboardAvoidingView>
       </Modal>
+
+      <EditProfileSheet
+        visible={editingProfile}
+        name={username}
+        canRename
+        avatar={profile.avatar}
+        onSave={saveProfile}
+        onClose={() => setEditingProfile(false)}
+      />
 
       {/* QR Code Modal */}
       <Modal
@@ -891,99 +835,12 @@ const useStyles = createStyles((c, l) => ({
     color: c.textMuted,
     marginTop: 6,
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    paddingHorizontal: l.g,
-    paddingTop: 36,
-    paddingBottom: 6,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '500',
-    letterSpacing: -0.2,
-    color: c.text,
-  },
-  sectionCount: {
-    fontSize: theme.font.body,
-    color: c.textMuted,
-    fontVariant: ['tabular-nums'],
-  },
   list: {
     flex: 1,
   },
   roomList: {
     paddingBottom: theme.space.xl,
     flexGrow: 1,
-  },
-  // Rows form one card: the first and last round its corners, hairlines split the rest.
-  roomRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    minHeight: 72,
-    paddingVertical: 12,
-    paddingHorizontal: l.g,
-    ...(Platform.OS === 'web' ? ({ transitionProperty: 'background-color', transitionDuration: '150ms' } as object) : null),
-  },
-  roomRowHover: {
-    backgroundColor: c.surfaceRaised,
-  },
-  roomRowDisabled: {
-    opacity: 0.45,
-  },
-  roomMain: {
-    flex: 1,
-  },
-  roomName: {
-    fontSize: 17,
-    fontWeight: '500',
-    color: c.text,
-  },
-  roomMeta: {
-    fontSize: 13,
-    color: c.textMuted,
-    marginTop: 2,
-    fontVariant: ['tabular-nums'],
-  },
-  roomSide: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  roomStatus: {
-    fontSize: 13,
-    color: c.textMuted,
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    marginHorizontal: l.g,
-    marginTop: theme.space.sm,
-    paddingVertical: 32,
-    paddingHorizontal: theme.space.xl,
-    borderRadius: theme.radius.xl,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: c.hairlineStrong,
-  },
-  emptyTitle: {
-    fontSize: theme.font.label,
-    fontWeight: '600',
-    color: c.text,
-  },
-  emptyText: {
-    fontSize: theme.font.body,
-    lineHeight: 21,
-    color: c.textMuted,
-    marginTop: 6,
-    maxWidth: 300,
-    textAlign: 'center',
   },
   storeLinks: {
     flexDirection: 'row',

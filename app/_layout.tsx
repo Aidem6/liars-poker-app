@@ -112,6 +112,9 @@ function RootNavigator() {
             <Stack.Screen name="emotes" options={{ title: 'Emotes', ...subpageOptions }} />
             <Stack.Screen name="cards" options={{ title: 'Cards', ...subpageOptions }} />
             <Stack.Screen name="stats" options={{ title: 'Statistics', ...subpageOptions }} />
+            <Stack.Screen name="credits" options={{ title: 'Credits', ...subpageOptions }} />
+            {/* Opened from the profile and the home menu, so the back button carries no page name. */}
+            <Stack.Screen name="settings" options={{ title: 'Settings', ...subpageOptions, headerBackButtonDisplayMode: 'minimal' }} />
             <Stack.Screen name="how-to-play" options={{ headerShown: false, title: 'How to play' }} />
             <Stack.Screen name="training" options={{ headerShown: false, title: 'Training' }} />
             <Stack.Screen name="+not-found" />

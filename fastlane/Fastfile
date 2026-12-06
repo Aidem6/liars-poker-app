@@ -1,0 +1,264 @@
+# App Store Connect from the command line. The API key lives outside the repo:
+# ~/.appstoreconnect/liarspoker-api-key.json (key 4728R793ZR, App Manager).
+#
+# A release:
+#   fastlane prepare version:1.5.0 build:18 screenshots:screenshots/app-store-1.5.0
+#   fastlane submit_review
+# Run with LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8.
+default_platform(:ios)
+
+API_KEY_PATH = File.expand_path("~/.appstoreconnect/liarspoker-api-key.json")
+BUNDLE_ID = "com.tomczyk006.liarspokerapp"
+METADATA = File.expand_path("metadata/en-US", __dir__)
+EDITABLE = %w[PREPARE_FOR_SUBMISSION DEVELOPER_REJECTED REJECTED METADATA_REJECTED].freeze
+
+def connect
+  Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(filepath: API_KEY_PATH)
+  Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+end
+
+def versions(app)
+  app.get_app_store_versions(filter: { platform: "IOS" }, limit: 10)
+end
+
+# The version still being edited (version strings here are not always plain numbers).
+def draft_version(app)
+  versions(app).find { |v| EDITABLE.include?(v.app_store_state) }
+end
+
+def metadata(name, locale = "en-US")
+  File.read(File.join(File.dirname(METADATA), locale, name)).strip
+end
+
+# Language folders with a store text, English first.
+def locales
+  dirs = Dir[File.join(File.dirname(METADATA), "*", "description.txt")].map { |p| File.basename(File.dirname(p)) }
+  dirs.sort_by { |l| l == "en-US" ? "" : l }
+end
+
+# Swap the app preview video of one device size (one video per size).
+def replace_preview(loc, preview_type, path)
+  loc.get_app_preview_sets.each do |set|
+    next unless set.preview_type == preview_type
+    set.app_previews.each(&:delete!)
+  end
+  set = loc.get_app_preview_sets.find { |s| s.preview_type == preview_type } ||
+        loc.create_app_preview_set(attributes: { previewType: preview_type })
+  Spaceship::ConnectAPI::AppPreview.create(app_preview_set_id: set.id, path: path, wait_for_processing: false)
+end
+
+# Swap the screenshots of one device size for the PNGs given; other sizes stay.
+# `also_clear` empties older sets of the same device so they don't show old shots.
+def replace_screenshots(loc, display_type, paths, also_clear: [])
+  loc.get_app_screenshot_sets.each do |set|
+    next unless ([display_type] + also_clear).include?(set.screenshot_display_type)
+    count = set.app_screenshots.count
+    set.app_screenshots.each(&:delete!)
+    UI.message("Removed #{count} old #{set.screenshot_display_type} screenshots") if count > 0
+  end
+  set = loc.get_app_screenshot_sets.find { |s| s.screenshot_display_type == display_type } ||
+        loc.create_app_screenshot_set(attributes: { screenshotDisplayType: display_type })
+  paths.each do |path|
+    Spaceship::ConnectAPI::AppScreenshot.create(app_screenshot_set_id: set.id, path: path, wait_for_processing: true)
+    UI.message("Uploaded #{display_type} #{File.basename(path)}")
+  end
+end
+
+platform :ios do
+  desc "Show the versions, builds and screenshot sets in App Store Connect"
+  lane :status do
+    app = connect
+    versions(app).first(4).each { |v| UI.message("version #{v.version_string}: #{v.app_store_state}") }
+    Spaceship::ConnectAPI::Build.all(app_id: app.id, sort: "-uploadedDate", limit: 4).first(4).each do |b|
+      UI.message("build #{b.app_version} (#{b.version}): #{b.processing_state}")
+    end
+    v = draft_version(app) || versions(app).first
+    UI.message("screenshots of #{v.version_string}:")
+    v.get_app_store_version_localizations.each do |loc|
+      loc.get_app_screenshot_sets.each do |set|
+        UI.message("  #{loc.locale} #{set.screenshot_display_type}: #{set.app_screenshots.count}")
+      end
+    end
+  end
+
+  desc "Put a build, the texts in fastlane/metadata/en-US and the screenshots on the draft version."
+  desc "iPhone 6.9\" shots: <screenshots>/NN-*.png; iPad 13\" shots: <screenshots>/ipad/NN-*.png. Release stays manual."
+  lane :prepare do |options|
+    version = options.fetch(:version)
+    build_number = options.fetch(:build).to_s
+    shots_dir = File.expand_path(File.join("..", options.fetch(:screenshots)), __dir__)
+    iphone = Dir[File.join(shots_dir, "[0-9][0-9]-*.png")].sort
+    ipad = Dir[File.join(shots_dir, "ipad", "[0-9][0-9]-*.png")].sort
+    UI.user_error!("No screenshots like 01-name.png in #{shots_dir}") if iphone.empty?
+
+    app = connect
+    v = draft_version(app)
+    UI.user_error!("No editable version: if it is waiting for review, run `fastlane cancel_review` first") if v.nil? && versions(app).any? { |x| %w[WAITING_FOR_REVIEW IN_REVIEW].include?(x.app_store_state) }
+    v ||= app.create_app_store_version(platform: "IOS", version_string: version)
+    v.update(attributes: { version_string: version, release_type: "MANUAL" }) if v.version_string != version || v.release_type != "MANUAL"
+    UI.success("Version #{version} (#{v.app_store_state}), released by hand after approval")
+
+    build = Spaceship::ConnectAPI::Build.all(app_id: app.id, version: version, build_number: build_number).first
+    UI.user_error!("Build #{version} (#{build_number}) not found") unless build
+    UI.user_error!("Build #{build_number} is #{build.processing_state}") unless build.processing_state == "VALID"
+    v.select_build(build_id: build.id)
+    UI.success("Build #{build_number} selected")
+
+    # Texts for every language folder in fastlane/metadata (en-US, pl, ...).
+    # Name and subtitle live on the app info; the rest on the version.
+    info = app.fetch_edit_app_info
+    UI.user_error!("App info isn't editable right now") unless info
+    version_locs = v.get_app_store_version_localizations
+    info_locs = info.get_app_info_localizations
+    loc = nil
+    locales.each do |locale|
+      version_text = {
+        "description" => metadata("description.txt", locale),
+        "keywords" => metadata("keywords.txt", locale),
+        "promotionalText" => metadata("promotional_text.txt", locale),
+        "supportUrl" => metadata("support_url.txt", locale),
+      }
+      # A first release in a new language has no "What's new".
+      version_text["whatsNew"] = metadata("release_notes.txt", locale) if version_locs.any? { |l| l.locale == locale }
+      vl = version_locs.find { |l| l.locale == locale }
+      if vl
+        vl.update(attributes: version_text.transform_keys { |k| k.gsub(/([A-Z])/) { "_#{$1.downcase}" } })
+      else
+        vl = v.create_app_store_version_localization(attributes: version_text.merge("locale" => locale))
+      end
+      info_text = {
+        "name" => metadata("name.txt", locale),
+        "subtitle" => metadata("subtitle.txt", locale),
+        "privacyPolicyUrl" => metadata("privacy_url.txt", locale),
+      }
+      il = info_locs.find { |l| l.locale == locale }
+      if il
+        il.update(attributes: { name: info_text["name"], subtitle: info_text["subtitle"], privacy_policy_url: info_text["privacyPolicyUrl"] })
+      else
+        info.create_app_info_localization(attributes: info_text.merge("locale" => locale))
+      end
+      UI.success("#{locale}: name, subtitle, description, keywords, promotional text#{version_text['whatsNew'] ? ', release notes' : ''}")
+      loc = vl if locale == "en-US"
+    end
+
+    # Screenshots and videos go on English only; other languages show the English ones.
+    replace_screenshots(loc, "APP_IPHONE_67", iphone, also_clear: ["APP_IPHONE_65"])
+    UI.success("#{iphone.count} iPhone screenshots uploaded")
+    if ipad.any?
+      replace_screenshots(loc, "APP_IPAD_PRO_3GEN_129", ipad)
+      UI.success("#{ipad.count} iPad screenshots uploaded")
+    end
+    { "IPHONE_67" => "preview-iphone.mp4", "IPAD_PRO_3GEN_129" => "preview-ipad.mp4" }.each do |type, file|
+      path = File.join(shots_dir, file)
+      next unless File.exist?(path)
+      replace_preview(loc, type, path)
+      UI.success("#{type} video uploaded")
+    end
+  end
+
+  desc "Send the draft version to Apple for review"
+  lane :submit_review do
+    app = connect
+    v = draft_version(app)
+    UI.user_error!("No draft version to submit") unless v
+    submission = app.get_ready_review_submission(platform: "IOS") || app.create_review_submission(platform: "IOS")
+    begin
+      submission.add_app_store_version_to_review_items(app_store_version_id: v.id)
+    rescue Spaceship::UnexpectedResponse => e
+      unless e.message.include?("already")
+        UI.error(e.message)
+        UI.user_error!("Apple won't take #{v.version_string} for review yet: see the reasons above")
+      end
+      UI.message("Version already in the submission")
+    end
+    submission.submit_for_review
+    UI.success("#{v.version_string} sent for review")
+  end
+
+  desc "Take a version that is waiting for review back out, so it can be edited"
+  lane :cancel_review do
+    app = connect
+    submission = app.get_review_submissions(filter: { platform: "IOS", state: "WAITING_FOR_REVIEW" }).first
+    UI.user_error!("Nothing is waiting for review") unless submission
+    submission.cancel_submission
+    30.times do
+      break if draft_version(app)
+      sleep(5)
+    end
+    v = draft_version(app)
+    UI.user_error!("Apple is still cancelling; run `fastlane status` in a minute") unless v
+    UI.success("#{v.version_string} is out of review (#{v.app_store_state}) and can be edited")
+  end
+
+  desc "Print the age rating answers"
+  lane :age_rating do
+    app = connect
+    info = app.fetch_edit_app_info || app.fetch_live_app_info
+    resp = Spaceship::ConnectAPI.get_age_rating_declaration(app_info_id: info.id)
+    puts JSON.pretty_generate(resp.body["data"]["attributes"])
+  end
+
+  desc "Answer Apple's newer age rating questions (all No for this app; agreed 2026-12-06)"
+  lane :age_rating_fill do
+    app = connect
+    info = app.fetch_edit_app_info || app.fetch_live_app_info
+    id = Spaceship::ConnectAPI.get_age_rating_declaration(app_info_id: info.id).body["data"]["id"]
+    Spaceship::ConnectAPI.patch_age_rating_declaration(
+      age_rating_declaration_id: id,
+      attributes: { socialMedia: false, sharedLocation: false, datingAndRelationships: false }
+    )
+    UI.success("Age rating: social media, shared location and dating set to No")
+  end
+end
+
+# Google Play. The service account key lives outside the repo:
+# ~/.google-play/liarspoker-play-key.json
+# Listing texts and pictures are in fastlane/metadata/android/<locale>
+# (title, short_description, full_description, changelogs, images/).
+#   fastlane android check     # can the key reach the app?
+#   fastlane android listing   # push texts, icon, feature graphic, screenshots
+#   fastlane android release aab:path/app.aab   # build to production + listing, one review
+platform :android do
+  PLAY_KEY = File.expand_path("~/.google-play/liarspoker-play-key.json")
+  PLAY_METADATA = File.expand_path("metadata/android", __dir__)
+
+  desc "Check the Play key works for this app"
+  lane :check do
+    validate_play_store_json_key(json_key: PLAY_KEY)
+    UI.success("Play key works")
+  end
+
+  desc "Update the Play Store listing (no new build)"
+  lane :listing do
+    upload_to_play_store(
+      json_key: PLAY_KEY,
+      package_name: BUNDLE_ID,
+      metadata_path: PLAY_METADATA,
+      skip_upload_apk: true,
+      skip_upload_aab: true,
+      skip_upload_changelogs: true,
+      skip_upload_metadata: false,
+      skip_upload_images: false,
+      skip_upload_screenshots: false
+    )
+  end
+
+  desc "Send a build to production together with the listing (text, pictures, screenshots, what's new)"
+  lane :release do |options|
+    aab = options[:aab] || UI.user_error!("Pass aab:path/to/app.aab")
+    upload_to_play_store(
+      json_key: PLAY_KEY,
+      package_name: BUNDLE_ID,
+      metadata_path: PLAY_METADATA,
+      aab: File.expand_path(aab),
+      track: "production",
+      release_status: "completed",
+      skip_upload_apk: true,
+      skip_upload_metadata: false,
+      skip_upload_changelogs: false,
+      skip_upload_images: false,
+      skip_upload_screenshots: false
+    )
+    UI.success("Sent to Google for review. It goes live when Google approves it.")
+  end
+end

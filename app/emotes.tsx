@@ -15,6 +15,7 @@ import { DEFAULT_EMOJI_IDS, EMOJI, EMOJI_SLOTS, findReaction } from '@/component
 import { theme, tabularNums } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { resetEmotes, updateProfile, useProfile } from '@/utils/profileStore';
+import { Emoji } from '@/components/ui/Emoji';
 
 const tap = () => {
   if (Platform.OS !== 'web') Haptics.selectionAsync();
@@ -101,7 +102,7 @@ export default function EmotesScreen() {
                   accessibilityState={{ checked: chosen }}
                   accessibilityLabel={reaction.label}
                 >
-                  <Text style={styles.cellEmoji}>{reaction.glyph}</Text>
+                  <Emoji glyph={reaction.glyph} size={38} />
                   <Text style={styles.cellLabel} numberOfLines={1}>{reaction.label}</Text>
                   {chosen && (
                     <View style={styles.check}>
@@ -219,10 +220,6 @@ const useStyles = createStyles((c, l) => ({
   },
   cellHover: {
     backgroundColor: c.surfaceRaised,
-  },
-  cellEmoji: {
-    fontSize: 30,
-    lineHeight: 38,
   },
   cellLabel: {
     marginTop: 4,

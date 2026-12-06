@@ -6,12 +6,14 @@ const DARK_STYLE_KEY = '@liars_poker_dark_style';
 const GUTTER_KEY = '@liars_poker_gutter';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
-/** How dark mode looks: the usual near-black, or a pure black page. */
+/** How dark mode looks: dark gray ('default'), or a pure black page ('black', the default). */
 export type DarkStyle = 'default' | 'black';
-/** Space between the screen edge and the content, in points. */
-export const GUTTERS = [0, 4, 8, 12, 16] as const;
+export const DEFAULT_DARK_STYLE: DarkStyle = 'black';
+/** Space between the screen edge and the content, in points: normal, or small. */
+export const GUTTERS = [8, 16] as const;
 export type Gutter = (typeof GUTTERS)[number];
 export const DEFAULT_GUTTER: Gutter = 16;
+export const SMALL_GUTTER: Gutter = 8;
 
 async function readKey(key: string): Promise<string | null> {
   try {
@@ -55,7 +57,9 @@ export const ThemeStorage = {
     // Nothing saved yet: Number(null) would be 0, so keep the 16 default instead.
     if (!stored) return null;
     const value = Number(stored);
-    return (GUTTERS as readonly number[]).includes(value) ? (value as Gutter) : null;
+    if (!Number.isFinite(value)) return null;
+    // Older versions offered 0, 4 and 12 too: anything under 16 was a wish for less room.
+    return value < DEFAULT_GUTTER ? SMALL_GUTTER : DEFAULT_GUTTER;
   },
 
   setGutter(gutter: Gutter): Promise<void> {

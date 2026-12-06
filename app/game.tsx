@@ -19,6 +19,7 @@ import TurnTimeoutTimer from '../components/game/TurnTimeoutTimer';
 import TableView from '../components/game/TableView';
 import BetPicker from '../components/game/BetPicker';
 import BetSelect from '../components/game/BetSelect';
+import BetCardPicker from '../components/game/BetCardPicker';
 import HandPanel from '../components/game/HandPanel';
 import InviteCard from '../components/game/InviteCard';
 import ReactionBubble from '../components/game/ReactionBubble';
@@ -33,7 +34,8 @@ import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { betShort, betTitle, figures } from '@/utils/bets';
 import { useTableClient, useTableState } from '../socket';
 import { errorText } from '../net/protocol';
-import { namesOf, tableModel, timelineEvents } from '../net/view';
+import { avatarFor, namesOf, tableModel, timelineEvents } from '../net/view';
+import { Avatar } from '@/components/profile/Avatar';
 import { router, useNavigation, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Icon } from 'react-native-elements';
@@ -43,7 +45,8 @@ import { nameProblem } from '@/utils/nameFilter';
 import { blockedStore } from '@/utils/blocking';
 import { useLocalStore } from '@/utils/localStore';
 import { ReportPlayerSheet } from '../components/game/ReportPlayerSheet';
-import { PickerStyle, PickerStyleStorage, SeatStyle, SeatStyleStorage, ViewModeStorage, ViewMode } from '@/utils/viewModeStorage';
+import { SettingsSheet } from '../components/settings/SettingsSheet';
+import { useTablePrefs } from '@/utils/viewModeStorage';
 import { useDebugLogger } from '@/hooks/useDebugLogger';
 import { FeedbackModal } from './components/feedback/FeedbackModal';
 import { InstructionsModal } from './components/instructions/InstructionsModal';
@@ -104,13 +107,14 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
   const [activeFigure, setActiveFigure] = useState('');
   /** The bet the selects show in the experimental view: always ready to place. */
   const [selectFigure, setSelectFigure] = useState('');
-  const [displayMode, setDisplayMode] = useState<ViewMode>('board');
-  /** Which bet picker the experimental view tries out. */
-  const [pickerStyle, setPickerStyle] = useState<PickerStyle>('dropdown');
-  /** How the experimental view lays out each opponent's seat. */
-  const [seatStyle, setSeatStyle] = useState<SeatStyle>('classic');
+  /** Table or timeline, and the experimental table's bet picker (set in Settings). */
+  const prefs = useTablePrefs();
+  const timeline = prefs.timeline;
+  /** The trial table: bets as cards above each seat, a smaller hand, the card limit up top. */
+  const experimental = !timeline && prefs.experimental;
+  const pickerStyle = prefs.picker;
   /** The experimental view with a picker other than the classic one: whatever it shows is the bet. */
-  const usesSelects = displayMode === 'experimental' && pickerStyle !== 'classic';
+  const usesSelects = experimental && pickerStyle !== 'classic';
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [toasts, setToasts] = useState<Array<{ id: string; message: string }>>([]);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
@@ -119,6 +123,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
   const [reportFor, setReportFor] = useState<{ playerId: string | null } | null>(null);
   const blockedList = useLocalStore(blockedStore);
   const [showInstructionsModal, setShowInstructionsModal] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   /** Our own hand per deal, so the timeline can show it after the deal ends. */
   const myHands = useRef<Record<number, string[]>>({});
@@ -159,14 +164,6 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
   }, [net.status]);
 
   useEffect(() => {
-    PickerStyleStorage.get().then((stored) => stored && setPickerStyle(stored));
-    SeatStyleStorage.get().then((stored) => stored && setSeatStyle(stored));
-    ViewModeStorage.getViewMode().then(
-      (stored) => stored && setDisplayMode(stored === 'timeline' || stored === 'experimental' ? stored : 'board'),
-    );
-  }, []);
-
-  useEffect(() => {
     if (game?.my_hand?.length) myHands.current[game.deal_no] = game.my_hand;
   }, [game?.deal_no, game?.my_hand?.join(',')]);
 
@@ -190,6 +187,8 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
   const verdictShown = revealStep >= RevealStep.VERDICT;
   // The server starts the next deal on its own when the reveal runs out; pressing the button only hurries it.
   const nextDealIn = useSecondsLeft(game?.phase === 'reveal' && game.deadline ? client.toLocalTime(game.deadline) : null);
+  const nextGameAt = state?.room.public && state.room.status === 'finished' ? state.room.next_game_at ?? null : null;
+  const nextGameIn = useSecondsLeft(nextGameAt ? client.toLocalTime(nextGameAt) : null);
   const inLobby = state?.room.status === 'lobby';
   const newSeats = useNewKeys(inLobby ? state!.players.map((p) => p.id) : [], inLobby);
   const reactions = useReactions(client, state?.room.id, state?.me.id);
@@ -302,24 +301,6 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
     setReactionsOpen(false);
     debugLogger.logUserAction(`React ${reaction.id}`);
     if (reactions.send(reaction.id)) haptic(Haptics.ImpactFeedbackStyle.Light);
-  };
-
-  const changeDisplayMode = (mode: ViewMode) => {
-    haptic(Haptics.ImpactFeedbackStyle.Light);
-    setDisplayMode(mode);
-    ViewModeStorage.setViewMode(mode);
-  };
-
-  const changePickerStyle = (style: PickerStyle) => {
-    haptic(Haptics.ImpactFeedbackStyle.Light);
-    setPickerStyle(style);
-    PickerStyleStorage.set(style);
-  };
-
-  const changeSeatStyle = (style: SeatStyle) => {
-    haptic(Haptics.ImpactFeedbackStyle.Light);
-    setSeatStyle(style);
-    SeatStyleStorage.set(style);
   };
 
   // ----- screens ------------------------------------------------------
@@ -461,6 +442,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
                 <Appear key={player.id} animate={newSeats.has(player.id)} from={{ translateY: 12, blur: 4 }} duration={300}>
                   <View style={[styles.roomRow, index > 0 && styles.roomRowDivider]}>
                     <Text style={[styles.roomSeat, tabularNums]}>{index + 1}</Text>
+                    <Avatar emoji={avatarFor(player)} size={28} />
                     <Text style={[styles.roomPlayer, !player.connected && { color: c.textMuted }]} numberOfLines={1}>
                       {player.name}
                     </Text>
@@ -572,6 +554,9 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
 
   const { players, me, opponents, turnPlayer, reveal, winnerName, iWon, watching, iAmOut, isMyTurn } = model;
   const finished = state.room.status === 'finished';
+  /** A table the server seated us at: games follow one another and nobody hosts. */
+  const isPublic = !!state.room.public;
+  const nextGameLine = nextGameIn !== null ? (nextGameIn > 0 ? `Next game in ${nextGameIn}s` : 'Next game starting…') : 'Next game starts soon';
   const waitingForReady = game?.phase === 'reveal';
   const outAt = state.room.max_hand + 1;
   const cardsLine = `${model.myCards} ${model.myCards === 1 ? 'card' : 'cards'}, out at ${outAt}`;
@@ -586,11 +571,13 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
     statusActive = true;
   } else if (winnerName) {
     statusTitle = iWon ? 'You won' : watching ? 'Game over' : "You're out";
-    statusSubtitle = iWon
-      ? 'Everyone else is out'
-      : state.room.autoplay
-        ? `${winnerName} won · next game starts in a few seconds`
-        : `${winnerName} won`;
+    statusSubtitle = isPublic
+      ? `${iWon ? 'Everyone else is out' : `${winnerName} won`} · ${nextGameLine.charAt(0).toLowerCase()}${nextGameLine.slice(1)}`
+      : iWon
+        ? 'Everyone else is out'
+        : state.room.autoplay
+          ? `${winnerName} won · next game starts in a few seconds`
+          : `${winnerName} won`;
     statusActive = iWon;
   } else if (reveal && !verdictShown && !watching) {
     // Nothing that gives the result away until the verdict lands, not even "You're out".
@@ -601,6 +588,10 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
     statusTitle = 'Watching bots';
     // "Cards revealed" already sits in the header, so say what happens next instead.
     statusSubtitle = turnPlayer ? `${turnPlayer.name}'s turn` : reveal ? 'Next deal starts in a moment' : undefined;
+  } else if (watching && isPublic) {
+    // Waiting to take over a bot's seat, which happens when the next deal starts.
+    statusTitle = 'Taking a seat';
+    statusSubtitle = 'You join at the next deal';
   } else if (watching) {
     statusTitle = 'Spectating';
     statusSubtitle = turnPlayer ? `${turnPlayer.name}'s turn` : undefined;
@@ -640,20 +631,15 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
 
   const deadline = game?.deadline ? client.toLocalTime(game.deadline) : null;
   const showTimer = !!deadline && game?.phase === 'betting';
-  /** The trial table: smaller hand, bet dropdowns and the card limit up top. */
-  const experimental = displayMode === 'experimental';
   const canAct = !watching && !iAmOut && !finished;
   /** The hand list goes under the Check and Bet buttons instead of above them. */
   const pickerBelow = usesSelects && pickerStyle === 'list';
   const betPicker = (
     <View style={[styles.picker, experimental && styles.pickerRaised, pickerBelow && styles.pickerBelow]}>
-      {usesSelects ? (
-        <BetSelect
-          onChange={setSelectFigure}
-          firstAvailableFigure={model.firstAvailableFigure}
-          disabled={!isMyTurn}
-          variant={pickerStyle}
-        />
+      {usesSelects && pickerStyle === 'card' ? (
+        <BetCardPicker onChange={setSelectFigure} firstAvailableFigure={model.firstAvailableFigure} disabled={!isMyTurn} />
+      ) : usesSelects ? (
+        <BetSelect onChange={setSelectFigure} firstAvailableFigure={model.firstAvailableFigure} disabled={!isMyTurn} />
       ) : (
         <BetPicker
           chooseFigure={chooseFigure}
@@ -672,7 +658,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
   const canReact = !state.room.autoplay && !training;
   const myReaction = reactions.shown[state.me.id];
   // Reactions from people without a seat on screen (spectators; everyone in the timeline view).
-  const seatedOnTable = new Set(displayMode === 'timeline' ? [] : opponents.map((p) => p.id));
+  const seatedOnTable = new Set(timeline ? [] : opponents.map((p) => p.id));
   const looseReactions = Object.entries(reactions.shown).filter(
     ([playerId]) => playerId !== state.me.id && !seatedOnTable.has(playerId),
   );
@@ -702,12 +688,10 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
             onDeleteRoom={leave}
             leaveLabel={training ? 'End game' : undefined}
             onBack={training ? backHome : undefined}
-            displayMode={displayMode}
-            onDisplayModeChange={changeDisplayMode}
-            pickerStyle={pickerStyle}
-            onPickerStyleChange={changePickerStyle}
-            seatStyle={seatStyle}
-            onSeatStyleChange={changeSeatStyle}
+            onOpenSettings={() => {
+              setIsDrawerOpen(false);
+              setShowSettings(true);
+            }}
             onClose={() => setIsDrawerOpen(false)}
             isCloseable={!isTabletOrDesktop}
             onOpenFeedback={() => setShowFeedbackModal(true)}
@@ -766,7 +750,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
 
           {/* Table or timeline */}
           <View style={{ flex: 1 }}>
-            {displayMode === 'timeline' ? (
+            {timeline ? (
               <GameTimeline events={events} playerNames={names} myUserId={state.me.id} myUsername={username} />
             ) : (
               <TableView
@@ -782,7 +766,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
                 revealAnimated={revealAnimated}
                 outAt={outAt}
                 reactions={reactions.shown}
-                seatStyle={experimental ? seatStyle : 'classic'}
+                seatStyle={experimental ? 'bet_cards' : 'classic'}
               />
             )}
             {looseReactions.length > 0 && (
@@ -830,7 +814,11 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
             {finished ? (
               <>
                 <Button label="Leave" variant="secondary" onPress={leave} style={{ flex: 1 }} />
-                {model.isHost ? (
+                {isPublic ? (
+                  <Text style={[styles.roomHint, tabularNums, { flex: 1.7, alignSelf: 'center', marginBottom: 0 }]}>
+                    {nextGameLine}
+                  </Text>
+                ) : model.isHost ? (
                   <Button
                     label="Play again"
                     onPress={() => hostAction('start_game')}
@@ -903,7 +891,13 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
           debugLogs={debugLogger.exportLogs()}
           isBugReport={true}
         />
-        <InstructionsModal visible={showInstructionsModal} onClose={() => setShowInstructionsModal(false)} />
+        <InstructionsModal
+          visible={showInstructionsModal}
+          onClose={() => setShowInstructionsModal(false)}
+          outAt={outAt}
+          cardsInPlay={finished ? undefined : model.cardsInPlay}
+        />
+        <SettingsSheet visible={showSettings} onClose={() => setShowSettings(false)} />
         {reportSheet}
       </Drawer>
     </SafeAreaView>

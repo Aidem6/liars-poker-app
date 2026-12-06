@@ -6,7 +6,7 @@ import { gameClient, GameClient, ClientSnapshot, ConnectionStatus, TableClient }
 import { pb } from './app/lib/pocketbase';
 import { UsernameStorage } from './utils/usernameStorage';
 import { setErrorContext } from './net/errorReporter';
-import { trackStats } from './utils/profileStore';
+import { profileStore, trackStats } from './utils/profileStore';
 
 // Every automatic error report says where the player was.
 setErrorContext(() => {
@@ -37,7 +37,11 @@ async function initialName(): Promise<string> {
 
 export const SocketProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
-    initialName().then((name) => gameClient.start(name));
+    Promise.all([initialName(), profileStore.load()]).then(([name, profile]) =>
+      gameClient.start(name, profile.avatar.emoji),
+    );
+    // A new picture shows at the table at once.
+    return profileStore.subscribe(() => gameClient.setAvatar(profileStore.get().avatar.emoji));
   }, []);
   // Statistics are counted on this device from the games we play.
   useEffect(() => trackStats(gameClient), []);

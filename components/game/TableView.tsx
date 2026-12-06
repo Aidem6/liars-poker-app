@@ -7,8 +7,14 @@ import { BetCard, BetCheck, betShort, betTitle, findFigure } from '@/utils/bets'
 import { Appear, Flash, FlipCard, Focus, Shake } from '@/components/ui/motion';
 import { REVEAL_FINAL, RevealStep, SLOT_MS } from './useRevealSequence';
 import ReactionBubble from './ReactionBubble';
+import { Avatar } from '@/components/profile/Avatar';
 import type { ShownReaction } from './reactions';
-import type { SeatStyle } from '@/utils/viewModeStorage';
+/**
+ * How each opponent's seat is laid out. Both put the picture and name first and the cards held
+ * below them: 'classic' adds the last bet as text underneath, the experimental table's 'bet_cards'
+ * draws it as cards above the picture.
+ */
+export type SeatStyle = 'classic' | 'bet_cards';
 
 export interface TablePlayer {
   id: string;
@@ -20,6 +26,9 @@ export interface TablePlayer {
   is_active: boolean;
   /** False while the player has lost their connection (their seat is kept). */
   connected?: boolean;
+  /** The emoji drawn above the name (the robot for bots). */
+  avatar?: string;
+  isBot?: boolean;
 }
 
 export interface TableReveal {
@@ -115,10 +124,8 @@ function OpponentCell({
   const styles = useStyles();
   const c = useColors();
   const slotSize: CardSize = compact ? 'xs' : 'sm';
-  /** Only the cards held, without outlines for the ones still to come before the player is out. */
-  const heldOnly = seatStyle !== 'classic';
-  /** Last bet drawn as cards above the name, the hand below it. */
-  const handBelow = seatStyle === 'bet_cards';
+  /** Last bet drawn as cards above the picture. */
+  const betAbove = seatStyle === 'bet_cards';
   const held = Math.min(player.hand_count, outAt);
   const revealedHand = reveal?.hands[player.id];
   // The result is known from the first frame, but each part waits for its beat.
@@ -132,7 +139,7 @@ function OpponentCell({
 
   /** A full hand on a crowded table: the cards overlap to fit their column. */
   // Counts the penalty card from the start, so the spacing never changes mid-reveal.
-  const shownCount = revealedHand ? revealedHand.length + (reveal!.loserId === player.id ? 1 : 0) : heldOnly ? held : outAt;
+  const shownCount = revealedHand ? revealedHand.length + (reveal!.loserId === player.id ? 1 : 0) : held;
   const spacing = fitGap(
     shownCount,
     cardSize(revealedHand ? REVEAL_CARD : slotSize).w,
@@ -143,10 +150,9 @@ function OpponentCell({
   const after = (index: number) => (index > 0 ? { marginLeft: spacing } : undefined);
 
   let slots: React.ReactNode;
+  // Only the cards held: no outlines for the ones still to come before the player is out.
   if (!player.is_active && !revealedHand) {
-    slots = Array.from({ length: heldOnly ? 0 : outAt }).map((_, index) => (
-      <PlayingCard key={index} variant="empty" size={slotSize} style={after(index)} />
-    ));
+    slots = null;
   } else if (revealedHand) {
     const isMatch = (index: number) => reveal!.check.matched.has(`${player.id}:${index}`);
     const faceOf = (card: BetCard, index: number) => (
@@ -200,8 +206,8 @@ function OpponentCell({
       </>
     );
   } else {
-    slots = Array.from({ length: heldOnly ? held : outAt }).map((_, index) => (
-      <PlayingCard key={index} variant={index < held ? 'back' : 'empty'} size={slotSize} style={after(index)} />
+    slots = Array.from({ length: held }).map((_, index) => (
+      <PlayingCard key={index} variant="back" size={slotSize} style={after(index)} />
     ));
   }
 
@@ -230,10 +236,16 @@ function OpponentCell({
       {detail}
     </Text>
   );
+  const withAvatar = !!player.avatar;
   const bubble = reaction && (
-    // Hangs from the bottom of the row above the name, so its tail ends just above the
-    // name whatever size the name is drawn at; a new one replaces it.
-    <ReactionBubble key={reaction.key} reaction={reaction.reaction} size={compact ? 'sm' : 'md'} style={styles.cellReaction} />
+    // Hangs from the bottom of the row above the name (or, with a picture, from just above the
+    // picture), so its tail points at the player; a new one replaces it.
+    <ReactionBubble
+      key={reaction.key}
+      reaction={reaction.reaction}
+      size={compact ? 'sm' : 'md'}
+      style={[styles.cellReaction, withAvatar && styles.avatarReaction]}
+    />
   );
 
   const emphasised = reveal ? isLoser || inFocus : player.isYourTurn;
@@ -243,7 +255,7 @@ function OpponentCell({
   return (
     <Focus scale={inFocus ? FOREGROUND_SCALE : 1}>
     <Shake trigger={animated && isLoser} style={[styles.cell, !player.is_active && !revealedHand && styles.cellOut]}>
-      {handBelow ? (
+      {betAbove && (
         <View style={[styles.slots, { minHeight: compact ? 22 : 30 }]}>
           {status ? (
             detailText
@@ -254,13 +266,16 @@ function OpponentCell({
             // Hidden during a reveal, so the eye goes to the hands being turned over.
             <Text style={styles.cellDetail}> </Text>
           )}
+        </View>
+      )}
+      {withAvatar ? (
+        <View style={styles.avatar} accessibilityLabel={player.isBot ? `${player.name} is a bot` : undefined}>
+          <Avatar emoji={player.avatar!} size={compact ? 30 : 38} />
           {bubble}
         </View>
       ) : (
-        <View style={[styles.slots, { minHeight: revealedHand ? 40 : compact ? 28 : 32 }]}>
-          {slots}
-          {bubble}
-        </View>
+        // No picture: the bubble hangs just above the name.
+        bubble && <View style={styles.reactionAnchor}>{bubble}</View>
       )}
       {/* Narrower while grown, so the bigger name still fits its column. */}
       <Focus scale={onTurn ? TURN_SCALE : 1} style={{ maxWidth: onTurn ? `${100 / TURN_SCALE}%` : '100%' }}>
@@ -277,11 +292,8 @@ function OpponentCell({
           {player.name}
         </Text>
       </Focus>
-      {handBelow ? (
-        <View style={[styles.slots, { minHeight: revealedHand ? 40 : compact ? 20 : 28 }]}>{slots}</View>
-      ) : (
-        detailText
-      )}
+      <View style={[styles.slots, { minHeight: revealedHand ? 40 : compact ? 20 : 28 }]}>{slots}</View>
+      {!betAbove && detailText}
     </Shake>
     </Focus>
   );
@@ -591,8 +603,9 @@ const useStyles = createStyles((c, l) => ({
   content: {
     flexGrow: 1,
     paddingHorizontal: l.g,
-    // Room above the seats for a two-line reaction bubble, which the scroll view would cut off.
-    paddingTop: 18,
+    // Room above the seats for a two-line reaction bubble over a picture, which the scroll view
+    // would cut off (the web clips it; the pictures sit at the very top of each seat).
+    paddingTop: 44,
   },
   grid: {
     flexDirection: 'row',
@@ -615,6 +628,18 @@ const useStyles = createStyles((c, l) => ({
     // The tail's tip reaches into the gap above the name.
     bottom: -3,
     zIndex: 3,
+  },
+  avatar: {
+    alignItems: 'center',
+  },
+  reactionAnchor: {
+    alignSelf: 'stretch',
+    height: 0,
+  },
+  // Sits just above the picture.
+  avatarReaction: {
+    bottom: '100%',
+    marginBottom: 2,
   },
   slots: {
     flexDirection: 'row',
