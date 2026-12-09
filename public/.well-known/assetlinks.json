@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.tomczyk006.liarspokerapp",
+      "sha256_cert_fingerprints": [
+        "C9:F4:67:AA:A3:E5:2F:F2:A9:B0:08:AC:90:58:5D:17:E0:0B:6D:74:1B:3F:63:D2:AD:A9:AE:3D:9C:21:10:67"
+      ]
+    }
+  }
+]

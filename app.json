@@ -13,7 +13,10 @@
       "bundleIdentifier": "com.tomczyk006.liarspokerapp",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "associatedDomains": [
+        "applinks:liarspoker.adamtomczyk.com"
+      ]
     },
     "android": {
       "adaptiveIcon": {
@@ -25,6 +28,23 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "liarspoker.adamtomczyk.com",
+              "pathPrefix": "/game"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
       ]
     },
     "web": {
