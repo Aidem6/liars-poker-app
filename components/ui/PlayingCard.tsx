@@ -1,8 +1,9 @@
 import React from 'react';
-import { Image, ImageSourcePropType, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { Image, ImageSourcePropType, Platform, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { theme, elevation } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { CardBackArt, PixelSprite, backHasEdge } from '@/components/ui/CardBack';
+import { SuitIcon } from '@/components/ui/SuitIcon';
 import { CardBackId, CardFace, useProfile } from '@/utils/profileStore';
 
 export type CardSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -164,7 +165,10 @@ export function PlayingCard({ rank, suit, size = 'md', variant = 'face', highlig
           {label}
         </Text>
       ) : null}
-      {suit ? (
+      {suit && Platform.OS === 'web' ? (
+        // Browsers pick their own font for suit glyphs, often a tiny one: draw them instead.
+        <SuitIcon suit={suit} size={label ? suitFont : font} lineHeight={(label ? suitFont : font) + 2} color={ink} />
+      ) : suit ? (
         <Text
           style={{
             fontSize: label ? suitFont : font,

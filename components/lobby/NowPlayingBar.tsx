@@ -1,8 +1,8 @@
 /**
  * A bar that sits just above the bottom tabs, like a music app's "now playing"
  * bar, whenever there is a game to get back to: a live table where the player
- * still has a seat, or a saved training game. The live table wins when there
- * are both, since real players are waiting there.
+ * still has a seat, a friends' room the player just walked out of, or a saved
+ * training game. The live table wins, since real players are waiting there.
  */
 import React from 'react';
 import { Platform, Text, View } from 'react-native';
@@ -14,7 +14,7 @@ import { PlayingCard } from '@/components/ui/PlayingCard';
 import { Appear } from '@/components/ui/motion';
 import { theme, elevation } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
-import { useClientState } from '@/socket';
+import { useClientState, useGameClient } from '@/socket';
 import { useLocalStore } from '@/utils/localStore';
 import { UsernameStorage } from '@/utils/usernameStorage';
 import { canContinue, trainingClient, trainingSave } from '@/training/session';
@@ -26,12 +26,15 @@ export function NowPlayingBar() {
   const styles = useStyles();
   const c = useColors();
   const net = useClientState();
+  const client = useGameClient();
   const training = useLocalStore(trainingSave);
 
   const liveId = net.seated ? net.serverRoomId : null;
   const live = liveId ? net.rooms.find((room) => room.id === liveId) : undefined;
+  // Watching a room from Home still counts as being there, so only offer the way back once out of it.
+  const left = !liveId && !net.serverRoomId ? net.leftRoom : null;
   const hasTraining = canContinue(training);
-  if (!liveId && !hasTraining) return null;
+  if (!liveId && !left && !hasTraining) return null;
 
   const tap = () => {
     if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -49,6 +52,11 @@ export function NowPlayingBar() {
     router.push('/training');
   };
 
+  const openLeft = () => {
+    tap();
+    router.push(`/game?roomId=${left!.id}`);
+  };
+
   const item = liveId
     ? {
         key: `live-${liveId}`,
@@ -59,6 +67,18 @@ export function NowPlayingBar() {
         live: true,
         action: 'Return to your table',
         onPress: openLive,
+        onDismiss: undefined as (() => void) | undefined,
+      }
+    : left
+    ? {
+        key: `left-${left.id}`,
+        card: <PlayingCard rank="A" suit="♥" size="md" />,
+        title: left.name || `Room ${left.id}`,
+        detail: 'You left · tap to go back in',
+        live: false,
+        action: 'Go back to the room you left',
+        onPress: openLeft,
+        onDismiss: () => client.forgetLeftRoom(),
       }
     : {
         key: 'training',
@@ -68,6 +88,7 @@ export function NowPlayingBar() {
         live: false,
         action: 'Continue your training game',
         onPress: openTraining,
+        onDismiss: undefined as (() => void) | undefined,
       };
 
   return (
@@ -94,6 +115,17 @@ export function NowPlayingBar() {
               </Text>
             </View>
           </View>
+          {item.onDismiss && (
+            <PressableScale
+              onPress={item.onDismiss}
+              hitSlop={8}
+              style={styles.dismiss}
+              accessibilityRole="button"
+              accessibilityLabel="Hide"
+            >
+              <MaterialIcons name="close" size={20} color={c.textMuted} />
+            </PressableScale>
+          )}
           <View style={styles.play}>
             <MaterialIcons name="play-arrow" size={26} color={c.onPrimary} />
           </View>
@@ -157,6 +189,12 @@ const useStyles = createStyles((c, l) => ({
     flexShrink: 1,
     fontSize: 13,
     color: c.textMuted,
+  },
+  dismiss: {
+    width: 32,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   play: {
     width: 40,

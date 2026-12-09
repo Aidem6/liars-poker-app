@@ -138,6 +138,7 @@ export class TrainingClient implements TableClient {
     rooms: [],
     sending: false,
     appVersions: null,
+    leftRoom: null,
   };
 
   constructor(

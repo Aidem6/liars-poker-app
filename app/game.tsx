@@ -22,6 +22,7 @@ import BetSelect from '../components/game/BetSelect';
 import BetCardPicker from '../components/game/BetCardPicker';
 import HandPanel from '../components/game/HandPanel';
 import InviteCard from '../components/game/InviteCard';
+import { InviteSheet } from '../components/game/InviteSheet';
 import ReactionBubble from '../components/game/ReactionBubble';
 import { ReactionButton, ReactionPanel } from '../components/game/ReactionPicker';
 import { Reaction, useReactions } from '../components/game/reactions';
@@ -124,6 +125,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
   const blockedList = useLocalStore(blockedStore);
   const [showInstructionsModal, setShowInstructionsModal] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showInvite, setShowInvite] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   /** Our own hand per deal, so the timeline can show it after the deal ends. */
   const myHands = useRef<Record<number, string[]>>({});
@@ -697,6 +699,14 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
             onOpenFeedback={() => setShowFeedbackModal(true)}
             onOpenBugReport={() => setShowBugReportModal(true)}
             onOpenInstructions={() => setShowInstructionsModal(true)}
+            onOpenInvite={
+              canReport && !isPublic
+                ? () => {
+                    setIsDrawerOpen(false);
+                    setShowInvite(true);
+                  }
+                : undefined
+            }
             onOpenReport={
               canReport
                 ? () => {
@@ -898,6 +908,14 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
           cardsInPlay={finished ? undefined : model.cardsInPlay}
         />
         <SettingsSheet visible={showSettings} onClose={() => setShowSettings(false)} />
+        {canReport && !isPublic && (
+          <InviteSheet
+            visible={showInvite}
+            onClose={() => setShowInvite(false)}
+            code={state.room.id}
+            roomName={state.room.name}
+          />
+        )}
         {reportSheet}
       </Drawer>
     </SafeAreaView>

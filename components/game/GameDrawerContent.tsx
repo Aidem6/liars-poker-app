@@ -25,6 +25,8 @@ interface GameDrawerContentProps {
   onOpenInstructions?: () => void;
   /** Report or block someone at the table. */
   onOpenReport?: () => void;
+  /** Shows the room code and QR code so more people can come (friends' rooms). */
+  onOpenInvite?: () => void;
 }
 
 export default function GameDrawerContent({
@@ -42,6 +44,7 @@ export default function GameDrawerContent({
   onOpenBugReport,
   onOpenInstructions,
   onOpenReport,
+  onOpenInvite,
 }: GameDrawerContentProps) {
   const styles = useStyles();
   const c = useColors();
@@ -73,6 +76,7 @@ export default function GameDrawerContent({
       </View>
 
       <ScrollView style={styles.menuItems} contentContainerStyle={styles.menuContent}>
+        {onOpenInvite && row('person-add-alt', 'Invite players', onOpenInvite)}
         {onOpenSettings && row('settings', 'Settings', onOpenSettings)}
         {onOpenInstructions && row('help-outline', 'How to play', onOpenInstructions)}
         {onOpenFeedback && row('chat-bubble-outline', 'Send feedback', onOpenFeedback)}

@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["DZZEY7REW3.com.tomczyk006.liarspokerapp"],
+        "components": [{ "/": "/game", "comment": "Room invite links: /game?roomId=ABC234" }]
+      }
+    ]
+  }
+}

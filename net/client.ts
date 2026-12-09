@@ -52,6 +52,8 @@ export interface ClientSnapshot {
   sending: boolean;
   /** Phone app versions the server supports, from `welcome`. */
   appVersions: { min?: string; latest?: string } | null;
+  /** A friends' room we walked out of, so Home can offer the way back in. */
+  leftRoom: { id: string; name: string } | null;
 }
 
 type Listener = () => void;
@@ -88,6 +90,7 @@ export class GameClient {
     rooms: [],
     sending: false,
     appVersions: null,
+    leftRoom: null,
   };
 
   /** The room as the server sent it, before blocked players' names were hidden. */
@@ -335,14 +338,14 @@ export class GameClient {
 
   async createRoom(): Promise<Reply<{ room_id: string }>> {
     const reply = await this.request<{ room_id: string; state: RoomState }>('create_room');
-    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id, serverRoomName: reply.state.room.name, seated: seatedIn(reply.state) });
+    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id, serverRoomName: reply.state.room.name, seated: seatedIn(reply.state), leftRoom: null });
     return reply;
   }
 
   /** Sit down at a public table the server picks, with bots in the seats nobody holds. */
   async play(): Promise<Reply<{ room_id: string }>> {
     const reply = await this.request<{ room_id: string; state: RoomState }>('play');
-    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id, serverRoomName: reply.state.room.name, seated: true });
+    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id, serverRoomName: reply.state.room.name, seated: true, leftRoom: null });
     return reply;
   }
 
@@ -355,9 +358,9 @@ export class GameClient {
     if (this.snap.roomId !== roomId) return reply; // navigated away meanwhile
     if (reply.ok) {
       this.onState(reply.state);
-      this.update({ serverRoomId: roomId, roomError: null });
+      this.update({ serverRoomId: roomId, roomError: null, leftRoom: null });
     } else if (reply.error !== 'offline' && reply.error !== 'timeout') {
-      this.update({ roomError: reply.error });
+      this.update({ roomError: reply.error, leftRoom: this.snap.leftRoom?.id === roomId ? null : this.snap.leftRoom });
     }
     return reply;
   }
@@ -365,7 +368,7 @@ export class GameClient {
   /** Start a room where only bots play, and watch it. */
   async watchBots(bots = 4): Promise<Reply<{ room_id: string }>> {
     const reply = await this.request<{ room_id: string; state: RoomState }>('watch_bots', { bots });
-    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id, seated: false });
+    if (reply.ok) this.update({ roomId: reply.room_id, room: this.showRoom(reply.state), roomError: null, serverRoomId: reply.room_id, seated: false, leftRoom: null });
     return reply;
   }
 
@@ -375,8 +378,23 @@ export class GameClient {
   }
 
   async leaveRoom(): Promise<Reply> {
-    this.update({ roomId: null, room: null, roomError: null, serverRoomId: null, serverRoomName: null, seated: false });
+    // Friends' rooms keep going after you walk out (lost a game, left by mistake): remember the way back.
+    // Public tables and bot matches have nothing to return to.
+    // The server closes a room once no person is left in it, so only offer it when someone else stays.
+    const raw = this.rawRoom;
+    const room = raw?.room;
+    const me = raw?.me.id;
+    const othersStay = !!raw && [...raw.players.filter((p) => !p.is_bot && p.present), ...raw.spectators].some((p) => p.id !== me);
+    const leftRoom = room && othersStay && room.id === this.snap.serverRoomId && !room.public && !room.autoplay && !room.training
+      ? { id: room.id, name: room.name }
+      : null;
+    this.update({ roomId: null, room: null, roomError: null, serverRoomId: null, serverRoomName: null, seated: false, leftRoom });
     return this.request('leave_room');
+  }
+
+  /** Forget the room we left (the Home bar was dismissed). */
+  forgetLeftRoom() {
+    if (this.snap.leftRoom) this.update({ leftRoom: null });
   }
 
   async sync() {
