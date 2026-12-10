@@ -23,10 +23,12 @@ import { useGameClient } from '@/socket';
 import { pb } from '../lib/pocketbase';
 import { FeedbackButton } from '../components/feedback/FeedbackButton';
 import { Emoji } from '@/components/ui/Emoji';
+import { useTabBarSpace } from '@/components/ui/TabBarSpace';
 
 export default function ProfileScreen() {
   const styles = useStyles();
   const c = useColors();
+  const tabBarSpace = useTabBarSpace();
   const client = useGameClient();
   const profile = useProfile();
   const stats = useStats();
@@ -63,7 +65,7 @@ export default function ProfileScreen() {
     <View style={styles.page}>
       <StatusBar barStyle={c.scheme === 'light' ? 'dark-content' : 'light-content'} backgroundColor="transparent" translucent />
       <SafeAreaView edges={['top']} style={styles.safe}>
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: 40 + tabBarSpace }]} showsVerticalScrollIndicator={false}>
           <View style={styles.column}>
             <View style={styles.topBar}>
               <FeedbackButton screenName="Profile" />
