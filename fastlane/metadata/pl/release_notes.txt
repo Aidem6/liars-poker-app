@@ -1,10 +1,8 @@
-Duża aktualizacja: nowy wygląd i szybszy start gry.
-
-• Play: jedno dotknięcie i siedzisz przy stole dla czterech. Boty grzeją wolne miejsca, dopóki nie dołączą ludzie.
-• Prywatne pokoje dla znajomych: udostępnij 6-literowy kod, link albo kod QR.
-• Trening: graj z botami na telefonie, bez limitu czasu.
-• Jak grać: samouczek z rozdaniami do przećwiczenia i zasady w skrócie przy stole.
-• Emoji 3D jako avatary i szybkie reakcje, 76 avatarów do wyboru.
-• Profil z twoim stylem gry i statystykami.
-• Jasny i ciemny motyw, czysto czarny tryb ciemny i strona Ustawień.
-• Nowa ikona i przebudowany serwer gry, który trzyma grę nawet przy słabym połączeniu.
+• Reakcje się ruszają: emoji się śmieją, klaszczą i płaczą, a robot mówi, gdy bot licytuje.
+• Udostępnij dowolną statystykę: jedno zdanie z twoimi liczbami i link, gotowe do wysłania.
+• Statystyki odliczają się i wypełniają, gdy je otwierasz.
+• Wyszedłeś przez przypadek z pokoju znajomych? Na stronie głównej jest przycisk, żeby wrócić.
+• Zapraszaj graczy w trakcie gry z menu, z kodem pokoju i kodem QR.
+• Linki z zaproszeniem i kody QR od razu otwierają aplikację.
+• Strony profilu otwierają się jako karty, a dolne zakładki mają nowe ikony.
+• Mniej, ale celniejszych reakcji tekstowych.

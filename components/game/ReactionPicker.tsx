@@ -41,13 +41,15 @@ interface ReactionPanelProps {
   open: boolean;
   onPick: (reaction: Reaction) => void;
   onClose: () => void;
+  /** Distance from the bottom of the game area; defaults to just above the actions row. */
+  bottom?: number;
 }
 
 /**
  * Sits above the actions row, left aligned with the button that opens it,
  * and grows out of that corner. Tapping anywhere else closes it.
  */
-export function ReactionPanel({ open, onPick, onClose }: ReactionPanelProps) {
+export function ReactionPanel({ open, onPick, onClose, bottom }: ReactionPanelProps) {
   const styles = useStyles();
   const reduced = useReducedMotion();
   const t = useRef(new Animated.Value(0)).current;
@@ -76,6 +78,7 @@ export function ReactionPanel({ open, onPick, onClose }: ReactionPanelProps) {
       <Animated.View
         style={[
           styles.panel,
+          bottom !== undefined && { bottom },
           {
             opacity: t,
             transformOrigin: 'bottom left',
@@ -102,7 +105,7 @@ export function ReactionPanel({ open, onPick, onClose }: ReactionPanelProps) {
               style={styles.emojiCell}
               hoverStyle={styles.cellHover}
             >
-              {reaction.kind === 'emoji' && <Emoji glyph={reaction.glyph} size={36} />}
+              {reaction.kind === 'emoji' && <Emoji glyph={reaction.glyph} size={36} animated />}
             </PressableScale>
           ))}
         </View>

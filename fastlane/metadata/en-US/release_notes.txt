@@ -1,10 +1,8 @@
-A big update: a new look and a quicker way to play.
-
-• Play: one tap seats you at a table of 4. Bots keep the empty seats warm until people join.
-• Private rooms for friends: share a 6-letter code, a link or a QR code.
-• Training: practise against bots on your phone, with no timer.
-• How to play: a guided tour with practice hands, and the rules at a glance from the table.
-• 3D emoji for avatars and quick reactions, with 76 avatars to choose from.
-• A profile with your play style and statistics.
-• Light and dark themes, a pure black dark mode, and a Settings page.
-• A new app icon, and a rebuilt game server that keeps games going on bad connections.
+• Reactions move: the emoji laugh, clap and cry, and the robot talks when a bot bets.
+• Share any statistic: one sentence with your numbers and a link, ready to send.
+• Statistics count up and fill in when you open them.
+• Left a friends' room by accident? Home shows a button to go back in.
+• Invite players during a game from the menu, with the room code and QR.
+• Invite links and QR codes open the app straight away.
+• Profile pages open as sheets, and the bottom tabs have new icons.
+• Fewer, punchier text reactions.

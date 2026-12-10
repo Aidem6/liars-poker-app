@@ -5,6 +5,8 @@ import React, { useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { GestureHandlerRootView, ScrollView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Stack } from 'expo-router';
+import { ModalHeader } from '@/components/ui/ModalHeader';
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 import { Icon } from 'react-native-elements';
@@ -13,7 +15,7 @@ import { Shake } from '@/components/ui/motion';
 import { SortableEmojiGrid } from '@/components/profile/SortableEmojiGrid';
 import { DEFAULT_EMOJI_IDS, EMOJI, EMOJI_SLOTS, findReaction } from '@/components/game/reactions';
 import { theme, tabularNums } from '@/constants/theme';
-import { createStyles, useColors } from '@/hooks/useThemedStyles';
+import { asSheet, createStyles, useColors } from '@/hooks/useThemedStyles';
 import { resetEmotes, updateProfile, useProfile } from '@/utils/profileStore';
 import { Emoji } from '@/components/ui/Emoji';
 
@@ -21,7 +23,7 @@ const tap = () => {
   if (Platform.OS !== 'web') Haptics.selectionAsync();
 };
 
-export default function EmotesScreen() {
+function EmotesScreen() {
   const styles = useStyles();
   const c = useColors();
   const { emotes } = useProfile();
@@ -53,7 +55,10 @@ export default function EmotesScreen() {
 
   return (
     <GestureHandlerRootView style={styles.page}>
+    {/* A drag down while moving an emoji must not close the page. */}
+    <Stack.Screen options={{ gestureEnabled: !scrollLocked }} />
     <SafeAreaView edges={['bottom']} style={styles.page}>
+      <ModalHeader title="Emotes" />
       <ScrollView contentContainerStyle={styles.scroll} scrollEnabled={!scrollLocked}>
         <View style={styles.column}>
           <View style={styles.headerRow}>
@@ -248,3 +253,5 @@ const useStyles = createStyles((c, l) => ({
     color: c.textMuted,
   },
 }));
+
+export default asSheet(EmotesScreen);

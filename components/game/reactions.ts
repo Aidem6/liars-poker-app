@@ -47,20 +47,23 @@ export const DEFAULT_EMOJI_IDS = ['thumbs', 'laugh', 'cry', 'angry', 'shock', 't
 export const EMOJI_SLOTS = 8;
 
 export const PHRASES: Reaction[] = [
-  { id: 'thanks', kind: 'phrase', text: 'Thanks!' },
-  { id: 'hurry', kind: 'phrase', text: 'Hurry up!' },
-  { id: 'good_game', kind: 'phrase', text: 'Good game!' },
   { id: 'nice_bluff', kind: 'phrase', text: 'Nice bluff!' },
   { id: 'liar', kind: 'phrase', text: 'Liar!' },
-  { id: 'loser', kind: 'phrase', text: 'Loser!' },
   { id: 'close', kind: 'phrase', text: 'That was close!' },
-  { id: 'again', kind: 'phrase', text: "Let's go again" },
+  { id: 'hurry', kind: 'phrase', text: 'Hurry up!' },
   { id: 'oops', kind: 'phrase', text: 'Oops' },
-  { id: 'sorry', kind: 'phrase', text: 'Sorry' },
+  { id: 'loser', kind: 'phrase', text: 'Loser!' },
 ];
 
 /** No longer in the picker, but older app versions still send them, so they still show. */
-const RETIRED: Reaction[] = [{ id: 'well_played', kind: 'phrase', text: 'Well played!' }];
+const RETIRED: Reaction[] = [
+  { id: 'well_played', kind: 'phrase', text: 'Well played!' },
+  // Cut 2026-12-10 so the panel covers less of the table.
+  { id: 'thanks', kind: 'phrase', text: 'Thanks!' },
+  { id: 'good_game', kind: 'phrase', text: 'Good game!' },
+  { id: 'again', kind: 'phrase', text: "Let's go again" },
+  { id: 'sorry', kind: 'phrase', text: 'Sorry' },
+];
 
 const BY_ID: Record<string, Reaction> = Object.fromEntries([...EMOJI, ...PHRASES, ...RETIRED].map((r) => [r.id, r]));
 

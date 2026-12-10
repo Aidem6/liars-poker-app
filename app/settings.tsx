@@ -6,9 +6,10 @@
 import React, { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ModalHeader } from '@/components/ui/ModalHeader';
 import { router } from 'expo-router';
 import { theme, tabularNums } from '@/constants/theme';
-import { createStyles } from '@/hooks/useThemedStyles';
+import { asSheet, createStyles } from '@/hooks/useThemedStyles';
 import { APP_VERSION } from '@/utils/appVersion';
 import { useGameClient } from '@/socket';
 import { errorText } from '@/net/protocol';
@@ -21,7 +22,7 @@ import {
   SectionNote,
 } from '@/components/settings/SettingsSections';
 
-export default function SettingsScreen() {
+function SettingsScreen() {
   const styles = useStyles();
   const client = useGameClient();
   const [startingBots, setStartingBots] = useState(false);
@@ -32,12 +33,16 @@ export default function SettingsScreen() {
     setStartingBots(true);
     const reply = await client.watchBots(4);
     setStartingBots(false);
-    if (reply.ok) router.push(`/game?roomId=${reply.room_id}`);
+    if (reply.ok) {
+      if (router.canDismiss()) router.dismissAll();
+      router.push(`/game?roomId=${reply.room_id}`);
+    }
     else alert(errorText(reply.error));
   };
 
   return (
     <SafeAreaView edges={['bottom']} style={styles.page}>
+      <ModalHeader title="Settings" />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.column}>
           <AppearanceSection first />
@@ -90,3 +95,5 @@ const useStyles = createStyles((c, l) => ({
     textAlign: 'center',
   },
 }));
+
+export default asSheet(SettingsScreen);

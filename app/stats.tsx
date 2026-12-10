@@ -4,9 +4,10 @@
 import React from 'react';
 import { Alert, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ModalHeader } from '@/components/ui/ModalHeader';
 import { StatsSection } from '@/components/profile/StatsSection';
 import { theme } from '@/constants/theme';
-import { createStyles } from '@/hooks/useThemedStyles';
+import { asSheet, createStyles } from '@/hooks/useThemedStyles';
 import { resetStats, useStats } from '@/utils/profileStore';
 
 function confirmReset() {
@@ -22,12 +23,13 @@ function confirmReset() {
   ]);
 }
 
-export default function StatsScreen() {
+function StatsScreen() {
   const styles = useStyles();
   const stats = useStats();
 
   return (
     <SafeAreaView edges={['bottom']} style={styles.page}>
+      <ModalHeader title="Statistics" />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.column}>
           <StatsSection stats={stats} />
@@ -75,3 +77,5 @@ const useStyles = createStyles((c, l) => ({
     color: c.red,
   },
 }));
+
+export default asSheet(StatsScreen);

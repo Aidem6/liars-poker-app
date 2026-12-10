@@ -1,7 +1,7 @@
-A big update: a new look and a quicker way to play.
-• Play: one tap seats you at a table of 4, with bots in the empty seats until people join.
-• Private rooms: share a 6-letter code, a link or a QR code.
-• Training against bots, with no timer.
-• A guided tour and the rules one tap away.
-• 3D emoji avatars and quick reactions.
-• Profile with your stats, Settings, light and dark themes.
+• Moving emoji reactions, and the robot talks when a bot bets.
+• Share any statistic with one tap.
+• Statistics count up when you open them.
+• Go back into a friends' room you just left.
+• Invite players during a game, with the code and QR.
+• Invite links and QR codes open the app.
+• Profile pages open as sheets, new tab icons.

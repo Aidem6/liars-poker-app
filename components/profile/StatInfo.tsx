@@ -1,14 +1,20 @@
 /**
  * The drawer that explains one statistic: its icon and name, where the
  * player's value sits on a labelled scale (for percentages), and a few
- * plain sentences on what it counts.
+ * plain sentences on what it counts. At the bottom, a button to share the
+ * player's number as text, with a link to the game.
  */
-import React from 'react';
-import { Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform, Share, Text, View } from 'react-native';
 import { Icon } from 'react-native-elements';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import * as Clipboard from 'expo-clipboard';
+import { Button } from '@/components/ui/Button';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { SwapIcon } from '@/components/ui/motion';
 import { tabularNums, theme } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
+import { WEB_ORIGIN } from '@/utils/roomCode';
 import { StyleId, STYLES } from '@/utils/stats';
 import { mix } from './charts';
 
@@ -30,6 +36,19 @@ export interface StatInfo {
   colors?: [string, string];
   /** Marks this play style in the list of all four. */
   style?: StyleId | null;
+  /**
+   * One sentence with the player's own numbers, for sharing. Without it the
+   * drawer has no share button (there is nothing of the player's to share yet).
+   */
+  summary?: string;
+}
+
+/**
+ * What the share button sends: the game's name, the player's sentence, then the
+ * link on its own line so chat apps show a preview of the game.
+ */
+export function shareText(summary: string): string {
+  return `Liar's Poker\n\n${summary}\n\nPlay with me: ${WEB_ORIGIN}`;
 }
 
 /** What each statistic means. The screens add the player's value. */
@@ -132,16 +151,74 @@ export const INFO = {
 export function StatInfoSheet({ info, visible, onClose }: { info: StatInfo; visible: boolean; onClose: () => void }) {
   const styles = useStyles();
   const c = useColors();
+  const scale = info.bands ? <Scale bands={info.bands} value={info.value ?? null} colors={info.colors ?? [c.textFaint, c.text]} /> : null;
+  const styleList = info.style !== undefined ? <StyleList active={info.style} /> : null;
   return (
     <BottomSheet visible={visible} onClose={onClose} accessibilityLabel={info.title}>
-      <View style={styles.badge}>
-        <Icon name={info.icon} type="material-community" size={30} color={c.onPrimary} />
+      <View>
+        <View style={styles.badge}>
+          <Icon name={info.icon} type="material-community" size={30} color={c.onPrimary} />
+        </View>
+        <Text style={styles.title} accessibilityRole="header">{info.title}</Text>
+        {scale}
+        {styleList}
+        <Text style={styles.body}>{info.body}</Text>
+        {info.summary ? <ShareActions summary={info.summary} /> : null}
       </View>
-      <Text style={styles.title} accessibilityRole="header">{info.title}</Text>
-      {info.bands ? <Scale bands={info.bands} value={info.value ?? null} colors={info.colors ?? [c.textFaint, c.text]} /> : null}
-      {info.style !== undefined ? <StyleList active={info.style} /> : null}
-      <Text style={styles.body}>{info.body}</Text>
     </BottomSheet>
+  );
+}
+
+const canShareText =
+  Platform.OS !== 'web' || (typeof navigator !== 'undefined' && typeof (navigator as any).share === 'function');
+
+
+/** Shares the player's sentence with a link; with no share sheet (some browsers), copies it. */
+function ShareActions({ summary }: { summary: string }) {
+  const styles = useStyles();
+  const c = useColors();
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const share = async () => {
+    const text = shareText(summary);
+    try {
+      if (!canShareText) {
+        await Clipboard.setStringAsync(text);
+        setCopied(true);
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => setCopied(false), 2000);
+      } else if (Platform.OS === 'web') {
+        await (navigator as any).share({ text });
+      } else {
+        await Share.share({ message: text });
+      }
+    } catch {
+      // Dismissed, or the clipboard is blocked.
+    }
+  };
+
+  return (
+    <View style={styles.actions}>
+      <Button
+        label={copied ? 'Copied' : 'Share'}
+        size="md"
+        variant="secondary"
+        onPress={share}
+        icon={
+          <SwapIcon
+            show={copied ? 'second' : 'first'}
+            size={16}
+            first={<MaterialIcons name="ios-share" size={16} color={c.text} />}
+            second={<MaterialIcons name="check" size={16} color={c.green} />}
+          />
+        }
+      />
+    </View>
   );
 }
 
@@ -215,6 +292,10 @@ function StyleList({ active }: { active: StyleId | null }) {
 }
 
 const useStyles = createStyles((c) => ({
+  actions: {
+    marginTop: 16,
+    gap: 8,
+  },
   badge: {
     alignSelf: 'center',
     width: 56,

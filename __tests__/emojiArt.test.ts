@@ -1,6 +1,6 @@
 import { EMOJI } from '@/components/game/reactions';
 import { AVATAR_EMOJI } from '@/utils/avatars';
-import { emojiImage } from '@/utils/emojiArt';
+import { animatedEmojiImage, emojiImage } from '@/utils/emojiArt';
 import { RANKS } from '@/utils/stats';
 
 // Every emoji the app draws should have its 3D picture, so none falls back to the phone's own style.
@@ -12,6 +12,14 @@ describe('emoji pictures', () => {
   it.each(EMOJI.flatMap((r) => (r.kind === 'emoji' ? [r.glyph] : [])))('reaction %s has a picture', (glyph) => {
     expect(emojiImage(glyph)).toBeDefined();
   });
+
+  // Fluent Emoji Animated has no 😡 or 👑; those keep the bounce in ReactionBubble.
+  it.each(EMOJI.flatMap((r) => (r.kind === 'emoji' && !['😡', '👑'].includes(r.glyph) ? [r.glyph] : [])))(
+    'reaction %s has a moving picture',
+    (glyph) => {
+      expect(animatedEmojiImage(glyph)).toBeDefined();
+    },
+  );
 
   it.each(RANKS.map((r) => r.emoji))('rank %s has a picture', (glyph) => {
     expect(emojiImage(glyph)).toBeDefined();

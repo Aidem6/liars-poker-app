@@ -7,7 +7,7 @@ import { Icon } from 'react-native-elements';
 import { PressableScale } from '@/components/ui/Button';
 import { tabularNums, theme } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
-import { SegmentBar } from './charts';
+import { countUp, SegmentBar, useReveal } from './charts';
 import { StatInfo, StatInfoSheet } from './StatInfo';
 
 /** Opens the explanation drawer of the card a header sits in. */
@@ -72,6 +72,7 @@ export function StatTile({
   style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles();
+  const progress = useReveal();
   return (
     <Card style={[styles.tile, style]} info={info}>
       <CardHeader icon={icon} label={label} />
@@ -81,11 +82,11 @@ export function StatTile({
         adjustsFontSizeToFit
         accessibilityLabel={`${label}: ${value}${unit ?? ''}`}
       >
-        {value}
+        {countUp(value, progress)}
         {unit ? <Text style={styles.tileUnit}>{unit}</Text> : null}
       </Text>
       <View style={styles.tileFoot}>
-        {bar ? <SegmentBar value={bar.value} from={bar.from} to={bar.to} style={styles.tileBar} /> : null}
+        {bar ? <SegmentBar value={bar.value} from={bar.from} to={bar.to} progress={progress} style={styles.tileBar} /> : null}
         {detail ? <Text style={styles.tileDetail} numberOfLines={1}>{detail}</Text> : null}
       </View>
     </Card>
@@ -95,10 +96,11 @@ export function StatTile({
 /** A name and a number on one line, with a hairline under all but the last. */
 export function Row({ label, value, last }: { label: string; value: string; last?: boolean }) {
   const styles = useStyles();
+  const progress = useReveal(700);
   return (
     <View style={[styles.row, !last && styles.rowLine]} accessible accessibilityLabel={`${label}: ${value}`}>
       <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={styles.rowValue} numberOfLines={1}>{value}</Text>
+      <Text style={styles.rowValue} numberOfLines={1}>{countUp(value, progress)}</Text>
     </View>
   );
 }

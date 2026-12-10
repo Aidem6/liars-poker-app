@@ -382,9 +382,9 @@ describe('Game screen', () => {
     const { getByLabelText, getByText, queryByText } = await renderGame();
     expect(queryByText('Hurry up!')).toBeNull();
     fireEvent.press(getByLabelText('Send a reaction'));
-    fireEvent.press(getByText('Thanks!'));
-    expect(mockFake.client.react).toHaveBeenCalledWith('thanks');
-    expect(getByLabelText('Thanks!')).toBeTruthy();
+    fireEvent.press(getByText('Nice bluff!'));
+    expect(mockFake.client.react).toHaveBeenCalledWith('nice_bluff');
+    expect(getByLabelText('Nice bluff!')).toBeTruthy();
     // The panel closed.
     expect(getByLabelText('Send a reaction')).toBeTruthy();
   });

@@ -48,6 +48,7 @@ import { rankOf } from '@/utils/stats';
 // @ts-ignore
 import QRCode from 'react-qr-code';
 import { Emoji } from '@/components/ui/Emoji';
+import { useTabBarSpace } from '@/components/ui/TabBarSpace';
 
 const WIDE_BREAKPOINT = 768;
 /** The lobby is a list, so it may run a little wider than the game column on big screens. */
@@ -196,6 +197,7 @@ function RankRing({ emoji, progress, track, fill, size = 64 }: { emoji: string; 
 
 function Home() {
   const styles = useStyles();
+  const tabBarSpace = useTabBarSpace();
   const c = useColors();
   const client = useGameClient();
   const net = useClientState();
@@ -519,7 +521,7 @@ function Home() {
     <View style={styles.container}>
       <StatusBar barStyle={c.scheme === 'light' ? 'dark-content' : 'light-content'} backgroundColor="transparent" translucent />
       <SafeAreaView edges={['top']} style={[styles.column, wide && styles.columnWide]}>
-        <ScrollView style={styles.list} contentContainerStyle={styles.roomList} showsVerticalScrollIndicator={false}>
+        <ScrollView style={styles.list} contentContainerStyle={[styles.roomList, { paddingBottom: theme.space.xl + tabBarSpace }]} showsVerticalScrollIndicator={false}>
           {header}
           {Platform.OS === 'web' ? (
               <View style={styles.storeLinks}>

@@ -1,7 +1,7 @@
-Duża aktualizacja: nowy wygląd i szybszy start gry.
-• Play: jedno dotknięcie i siedzisz przy stole dla czterech, a wolne miejsca zajmują boty.
-• Prywatne pokoje: udostępnij 6-literowy kod, link albo kod QR.
-• Trening z botami, bez limitu czasu.
-• Samouczek i zasady pod ręką.
-• Avatary 3D emoji i szybkie reakcje.
-• Profil ze statystykami, Ustawienia, jasny i ciemny motyw.
+• Ruchome reakcje emoji, a robot mówi, gdy bot licytuje.
+• Udostępnij dowolną statystykę jednym dotknięciem.
+• Statystyki odliczają się, gdy je otwierasz.
+• Wróć do pokoju znajomych, z którego właśnie wyszedłeś.
+• Zapraszaj graczy w trakcie gry, z kodem i QR.
+• Linki z zaproszeniem i kody QR otwierają aplikację.
+• Strony profilu jako karty, nowe ikony zakładek.
