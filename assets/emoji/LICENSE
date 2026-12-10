@@ -1,4 +1,6 @@
 Emoji pictures (avatars, reactions, ranks): Fluent Emoji by Microsoft, https://github.com/microsoft/fluentui-emoji (3D style, 256 px PNG).
+Moving reactions (animated/): Fluent Emoji Animated by Microsoft, https://github.com/microsoft/fluentui-emoji-animated, shrunk to 128 px animated WebP. Same MIT License.
+animated/robot.webp is made from the still robot above, with only its mouth moving.
 
     MIT License
 

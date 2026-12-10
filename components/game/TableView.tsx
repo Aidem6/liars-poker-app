@@ -82,6 +82,29 @@ const FOREGROUND_SCALE = 1.14;
 const TURN_SCALE = 1.25;
 /** Horizontal padding of a cell (both sides). */
 const CELL_PADDING = 4;
+/** One play of the robot's moving picture, two mouth movements (672 ms), plus a little slack. */
+const BOT_BET_MS = 750;
+
+/**
+ * Counts up each time a bot makes a new bet, and is 0 again once the robot has played
+ * through: its picture moves while this is above 0. A bet already on the table when the
+ * seat first shows (joining mid-deal) doesn't count.
+ */
+function useBotBetFlourish(player: TablePlayer, isBettor: boolean) {
+  const [playing, setPlaying] = useState(0);
+  const [seen, setSeen] = useState(player.last_bet);
+  const fresh = !!player.isBot && isBettor && !!player.last_bet && player.last_bet !== seen;
+  if (player.last_bet !== seen) {
+    setSeen(player.last_bet);
+    if (fresh) setPlaying((n) => n + 1);
+  }
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setTimeout(() => setPlaying(0), BOT_BET_MS);
+    return () => clearTimeout(timer);
+  }, [playing]);
+  return playing;
+}
 
 /**
  * Space between `count` cards `width` wide so the row fits `budget`: the usual
@@ -123,6 +146,7 @@ function OpponentCell({
   const faceRadius = useFaceRadius(REVEAL_CARD);
   const styles = useStyles();
   const c = useColors();
+  const betFlourish = useBotBetFlourish(player, isBettor);
   const slotSize: CardSize = compact ? 'xs' : 'sm';
   /** Last bet drawn as cards above the picture. */
   const betAbove = seatStyle === 'bet_cards';
@@ -270,7 +294,21 @@ function OpponentCell({
       )}
       {withAvatar ? (
         <View style={styles.avatar} accessibilityLabel={player.isBot ? `${player.name} is a bot` : undefined}>
-          <Avatar emoji={player.avatar!} size={compact ? 30 : 38} />
+          {/* The still picture stays put; the moving one plays on top of it and is removed after.
+              Swapping one for the other made the picture blink while the still one loaded. */}
+          <View>
+            <Avatar emoji={player.avatar!} size={compact ? 30 : 38} />
+            {betFlourish > 0 && (
+              // A new key per bet starts the moving picture from its first frame.
+              <Avatar
+                key={`bet-${betFlourish}`}
+                emoji={player.avatar!}
+                size={compact ? 30 : 38}
+                animated
+                style={StyleSheet.absoluteFill}
+              />
+            )}
+          </View>
           {bubble}
         </View>
       ) : (

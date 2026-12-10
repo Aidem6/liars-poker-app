@@ -10,6 +10,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { EASE_OUT } from '@/components/ui/motion';
 import { EmojiMotion, Reaction, REACTION_SHOWN_MS, reactionText } from './reactions';
 import { Emoji } from '@/components/ui/Emoji';
+import { animatedEmojiImage } from '@/utils/emojiArt';
 
 const native = Platform.OS !== 'web';
 /** Sized so a bubble over a seat fits between the top of the table and the player's name. */
@@ -36,9 +37,11 @@ function motionTransform(motion: EmojiMotion, t: Animated.Value) {
 
 function MovingEmoji({ glyph, motion, size }: { glyph: string; motion: EmojiMotion; size: number }) {
   const reduced = useReducedMotion();
+  // A moving picture already animates itself: don't bounce it on top.
+  const still = reduced || !!animatedEmojiImage(glyph);
   const t = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (reduced) return;
+    if (still) return;
     const loop = Animated.loop(
       Animated.timing(t, {
         toValue: 1,
@@ -49,13 +52,13 @@ function MovingEmoji({ glyph, motion, size }: { glyph: string; motion: EmojiMoti
     );
     loop.start();
     return () => loop.stop();
-  }, [reduced, motion]);
+  }, [still, motion]);
   return (
     <Animated.View
-      style={{ transform: reduced ? [] : (motionTransform(motion, t) as any) }}
+      style={{ transform: still ? [] : (motionTransform(motion, t) as any) }}
       accessible={false}
     >
-      <Emoji glyph={glyph} size={Math.round(size * 1.2)} />
+      <Emoji glyph={glyph} size={Math.round(size * 1.2)} animated />
     </Animated.View>
   );
 }

@@ -53,6 +53,8 @@ import { FeedbackModal } from './components/feedback/FeedbackModal';
 import { InstructionsModal } from './components/instructions/InstructionsModal';
 
 const TABLET_BREAKPOINT = 768;
+/** The actions row above the hand list: 50 pt buttons, 12 above, 10 below (styles.actions + actionsAbovePicker). */
+const ACTIONS_ROW_HEIGHT = 72;
 
 /** Haptics are a nicety: devices without them must never break a move. */
 const haptic = (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Medium) => {
@@ -127,6 +129,8 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
   const [showSettings, setShowSettings] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
+  /** Height of the bet picker; with the hand list under the buttons, the reactions panel opens above both. */
+  const [pickerHeight, setPickerHeight] = useState(0);
   /** Our own hand per deal, so the timeline can show it after the deal ends. */
   const myHands = useRef<Record<number, string[]>>({});
 
@@ -637,7 +641,10 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
   /** The hand list goes under the Check and Bet buttons instead of above them. */
   const pickerBelow = usesSelects && pickerStyle === 'list';
   const betPicker = (
-    <View style={[styles.picker, experimental && styles.pickerRaised, pickerBelow && styles.pickerBelow]}>
+    <View
+      style={[styles.picker, experimental && styles.pickerRaised, pickerBelow && styles.pickerBelow]}
+      onLayout={(e) => setPickerHeight(e.nativeEvent.layout.height)}
+    >
       {usesSelects && pickerStyle === 'card' ? (
         <BetCardPicker onChange={setSelectFigure} firstAvailableFigure={model.firstAvailableFigure} disabled={!isMyTurn} />
       ) : usesSelects ? (
@@ -878,7 +885,13 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
           {canAct && !waitingForReady && pickerBelow && betPicker}
 
           {canReact && (
-            <ReactionPanel open={reactionsOpen} onPick={sendReaction} onClose={() => setReactionsOpen(false)} />
+            <ReactionPanel
+              open={reactionsOpen}
+              onPick={sendReaction}
+              onClose={() => setReactionsOpen(false)}
+              // Clear of the actions row (and the hand list under it), so its close button stays in sight.
+              bottom={canAct && !waitingForReady && pickerBelow ? pickerHeight + ACTIONS_ROW_HEIGHT : undefined}
+            />
           )}
         </View>
 

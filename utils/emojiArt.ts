@@ -100,4 +100,40 @@ const IMAGES: Record<string, ImageSourcePropType> = {
   '🐣': require('@/assets/emoji/hatching_chick.png'),
 };
 
+/**
+ * Moving versions of some reaction emoji, from Fluent Emoji Animated
+ * (github.com/microsoft/fluentui-emoji-animated, MIT). Shrunk to 128 px
+ * animated WebP so each is a couple of hundred KB instead of over a MB.
+ */
+const ANIMATED: Record<string, ImageSourcePropType> = {
+  '😂': require('@/assets/emoji/animated/face_with_tears_of_joy.webp'),
+  '🔥': require('@/assets/emoji/animated/fire.webp'),
+  '🤔': require('@/assets/emoji/animated/thinking_face.webp'),
+  '👍': require('@/assets/emoji/animated/thumbs_up.webp'),
+  '😭': require('@/assets/emoji/animated/loudly_crying_face.webp'),
+  '😱': require('@/assets/emoji/animated/face_screaming_in_fear.webp'),
+  '😎': require('@/assets/emoji/animated/smiling_face_with_sunglasses.webp'),
+  '👏': require('@/assets/emoji/animated/clapping_hands.webp'),
+  '🤥': require('@/assets/emoji/animated/lying_face.webp'),
+  '😐': require('@/assets/emoji/animated/neutral_face.webp'),
+  '😏': require('@/assets/emoji/animated/smirking_face.webp'),
+  '😉': require('@/assets/emoji/animated/winking_face.webp'),
+  '🤫': require('@/assets/emoji/animated/shushing_face.webp'),
+  '👀': require('@/assets/emoji/animated/eyes.webp'),
+  '😅': require('@/assets/emoji/animated/grinning_face_with_sweat.webp'),
+  '🤦': require('@/assets/emoji/animated/person_facepalming.webp'),
+  '🤯': require('@/assets/emoji/animated/exploding_head.webp'),
+  '💀': require('@/assets/emoji/animated/skull.webp'),
+  '🤡': require('@/assets/emoji/animated/clown_face.webp'),
+  '😈': require('@/assets/emoji/animated/smiling_face_with_horns.webp'),
+  '😛': require('@/assets/emoji/animated/face_with_tongue.webp'),
+  '🥳': require('@/assets/emoji/animated/partying_face.webp'),
+  '😴': require('@/assets/emoji/animated/sleeping_face.webp'),
+  // Plays once (not looped): a bot's picture when it bets, its mouth moving as if it says the
+  // bet. Made here from the still robot (not from the animated set), so the two match exactly.
+  '🤖': require('@/assets/emoji/animated/robot.webp'),
+};
+
 export const emojiImage = (glyph: string): ImageSourcePropType | undefined => IMAGES[glyph];
+/** The moving picture for a glyph, if it has one. */
+export const animatedEmojiImage = (glyph: string): ImageSourcePropType | undefined => ANIMATED[glyph];
