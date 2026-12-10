@@ -38,10 +38,13 @@ export default function CreditsScreen() {
 
           <Text style={styles.heading} accessibilityRole="header">Emoji pictures</Text>
           <Text style={styles.text}>
-            The emoji pictures (avatars, reactions and ranks) are Fluent Emoji by Microsoft, shared under the MIT License.
+            The emoji pictures (avatars, reactions and ranks) are Fluent Emoji by Microsoft, shared under the MIT License. The moving reactions are Fluent Emoji Animated, under the same licence.
           </Text>
           <ExternalLink href="https://github.com/microsoft/fluentui-emoji" style={styles.link}>
             Fluent Emoji on GitHub
+          </ExternalLink>
+          <ExternalLink href="https://github.com/microsoft/fluentui-emoji-animated" style={styles.link}>
+            Fluent Emoji Animated on GitHub
           </ExternalLink>
 
           <View style={styles.license}>

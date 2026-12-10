@@ -5,13 +5,14 @@
 import React from 'react';
 import { Platform, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ModalHeader } from '@/components/ui/ModalHeader';
 import * as Haptics from 'expo-haptics';
 import { Icon } from 'react-native-elements';
 import { PressableScale } from '@/components/ui/Button';
 import PlayingCard from '@/components/ui/PlayingCard';
 import { CARD_BACKS } from '@/components/ui/CardBack';
 import { theme } from '@/constants/theme';
-import { createStyles, useColors } from '@/hooks/useThemedStyles';
+import { asSheet, createStyles, useColors } from '@/hooks/useThemedStyles';
 import { CardFace, updateProfile, useProfile } from '@/utils/profileStore';
 
 const FACES: { id: CardFace; name: string }[] = [
@@ -29,13 +30,14 @@ const tap = () => {
   if (Platform.OS !== 'web') Haptics.selectionAsync();
 };
 
-export default function CardsScreen() {
+function CardsScreen() {
   const styles = useStyles();
   const c = useColors();
   const { cardFace, cardBack } = useProfile();
 
   return (
     <SafeAreaView edges={['bottom']} style={styles.page}>
+      <ModalHeader title="Cards" />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.column}>
           {/* What your hand will look like */}
@@ -257,3 +259,5 @@ const useStyles = createStyles((c, l) => ({
     textAlign: 'center',
   },
 }));
+
+export default asSheet(CardsScreen);

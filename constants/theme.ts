@@ -167,3 +167,31 @@ export const elevation = (level: 'card' | 'raised', scheme: ColorScheme = 'dark'
   }) as object;
 
 export default theme;
+
+/**
+ * The colours of a page that opens as a sheet (the profile's modals). In dark
+ * mode a sheet sits one step lighter than the page, as iOS does, so it stands
+ * apart from the page that shrinks behind it; everything on it steps up too.
+ * Light mode keeps its colours.
+ */
+function raise(p: Palette): Palette {
+  if (p.scheme === 'light') return p;
+  return {
+    ...p,
+    bg: darkColors.surfaceRaised,
+    surface: '#242427',
+    surfaceRaised: '#2A2A2E',
+    surfaceActive: '#36363B',
+    control: '#2E2E33',
+    controlHover: '#38383D',
+    track: '#2E2E33',
+    field: '#242427',
+    onPrimary: darkColors.surfaceRaised,
+  };
+}
+
+export const raisedPalettes: Record<Skin, Palette> = {
+  dark: raise(darkColors),
+  light: lightColors,
+  black: raise(blackColors),
+};

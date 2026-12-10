@@ -15,12 +15,13 @@ import { FeedbackButton } from './components/feedback/FeedbackButton';
 import { ThemeMetaTag } from '@/components/ThemeMetaTag';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { palettes, type Palette } from '@/constants/theme';
+import { palettes, raisedPalettes, type Palette } from '@/constants/theme';
 import { Text } from 'react-native';
 import { installGlobalErrorReporting, reportError } from '../net/errorReporter';
 import { Button } from '@/components/ui/Button';
 import type { ErrorBoundaryProps } from 'expo-router';
 import { UpdateGate } from '@/components/update/UpdateGate';
+import { glassHeader, ModalCloseButton } from '@/components/ui/ModalHeader';
 
 installGlobalErrorReporting();
 
@@ -62,6 +63,9 @@ const navigationThemes = {
   black: navigationThemeFor(palettes.black),
 };
 
+/** A link straight to a modal page still opens it over the tabs, so closing it lands somewhere. */
+export const unstable_settings = { initialRouteName: '(tabs)' };
+
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
 
@@ -72,12 +76,12 @@ function RootNavigator() {
   const subpageOptions = {
     headerShown: true,
     headerShadowVisible: false,
-    headerBackTitle: 'Profile',
+    headerBackTitle: 'Settings',
     headerTitleStyle: { fontWeight: '600' as const },
     headerLeft: Platform.OS === 'web'
       ? () => (
           <Pressable
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/settings'))}
             accessibilityRole="button"
             accessibilityLabel="Back"
             style={{ paddingHorizontal: 12 }}
@@ -87,6 +91,25 @@ function RootNavigator() {
         )
       : undefined,
   };
+
+  /**
+   * The system modal: a sheet on iPhone, a page sliding up on Android. On the
+   * web the router draws no header for a modal, so the page draws its own
+   * (components/ui/ModalHeader).
+   */
+  const modalOptions = (title: string) => ({
+    title,
+    presentation: 'modal' as const,
+    headerShown: Platform.OS !== 'web',
+    headerShadowVisible: false,
+    headerTitleStyle: { fontWeight: '600' as const },
+    headerStyle: { backgroundColor: raisedPalettes[skin].bg },
+    contentStyle: { backgroundColor: raisedPalettes[skin].bg },
+    headerLeft: () => (
+      <ModalCloseButton title={title} color={Platform.OS === 'ios' && !glassHeader ? palette.textMuted : palette.text} />
+    ),
+    animation: Platform.OS === 'android' ? ('slide_from_bottom' as const) : undefined,
+  });
 
   return (
     <SafeAreaProvider>
@@ -108,13 +131,14 @@ function RootNavigator() {
                 </View>
               )
             }} />
-            {/* Profile pages: what the player picks for the table. */}
-            <Stack.Screen name="emotes" options={{ title: 'Emotes', ...subpageOptions }} />
-            <Stack.Screen name="cards" options={{ title: 'Cards', ...subpageOptions }} />
-            <Stack.Screen name="stats" options={{ title: 'Statistics', ...subpageOptions }} />
+            {/* Opened from the profile (Settings also from the home menu) as modals. */}
+            <Stack.Screen name="emotes" options={modalOptions('Emotes')} />
+            <Stack.Screen name="cards" options={modalOptions('Cards')} />
+            <Stack.Screen name="stats" options={modalOptions('Statistics')} />
+            <Stack.Screen name="settings" options={modalOptions('Settings')} />
+            {/* Opened from Settings. */}
             <Stack.Screen name="credits" options={{ title: 'Credits', ...subpageOptions }} />
-            {/* Opened from the profile and the home menu, so the back button carries no page name. */}
-            <Stack.Screen name="settings" options={{ title: 'Settings', ...subpageOptions, headerBackButtonDisplayMode: 'minimal' }} />
+            <Stack.Screen name="privacy-policy" options={{ title: 'Privacy policy', ...subpageOptions }} />
             <Stack.Screen name="how-to-play" options={{ headerShown: false, title: 'How to play' }} />
             <Stack.Screen name="training" options={{ headerShown: false, title: 'Training' }} />
             <Stack.Screen name="+not-found" />

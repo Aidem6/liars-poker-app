@@ -1,11 +1,25 @@
+import React, { createContext, useContext } from 'react';
 import { StyleSheet } from 'react-native';
 import { useGutter, useResolvedSkin } from '@/app/lib/ThemeContext';
 import type { Palette } from '@/constants/theme';
-import { palettes } from '@/constants/theme';
+import { palettes, raisedPalettes } from '@/constants/theme';
+
+/** True inside a page that opens as a sheet, which takes the raised colours. */
+const RaisedContext = createContext(false);
+
+/** Gives a screen the raised colours of a sheet (see raisedPalettes). */
+export function asSheet<P extends object>(Screen: React.ComponentType<P>) {
+  function Sheet(props: P) {
+    return React.createElement(RaisedContext.Provider, { value: true }, React.createElement(Screen, props));
+  }
+  Sheet.displayName = `Sheet(${Screen.displayName ?? Screen.name})`;
+  return Sheet;
+}
 
 /** Colour tokens for the skin in use. */
 export function useColors(): Palette {
-  return palettes[useResolvedSkin()];
+  const skin = useResolvedSkin();
+  return (useContext(RaisedContext) ? raisedPalettes : palettes)[skin];
 }
 
 /** Layout values the player can change. */
@@ -29,7 +43,9 @@ export function createStyles<T extends StyleSheet.NamedStyles<T>>(build: (c: Pal
   return function useStyles(): T {
     const skin = useResolvedSkin();
     const g = useGutter();
-    const key = `${skin}:${g}`;
-    return (cache[key] ??= StyleSheet.create(build(palettes[skin], { g, e: (base) => Math.round((base * g) / 16) })) as T);
+    const raised = useContext(RaisedContext);
+    const key = `${skin}:${g}:${raised}`;
+    const c = (raised ? raisedPalettes : palettes)[skin];
+    return (cache[key] ??= StyleSheet.create(build(c, { g, e: (base) => Math.round((base * g) / 16) })) as T);
   };
 }
