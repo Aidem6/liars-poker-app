@@ -94,7 +94,10 @@ platform :ios do
     app = connect
     v = draft_version(app)
     UI.user_error!("No editable version: if it is waiting for review, run `fastlane cancel_review` first") if v.nil? && versions(app).any? { |x| %w[WAITING_FOR_REVIEW IN_REVIEW].include?(x.app_store_state) }
-    v ||= app.create_app_store_version(platform: "IOS", version_string: version)
+    unless v
+      Spaceship::ConnectAPI.post_app_store_version(app_id: app.id, attributes: { platform: "IOS", versionString: version, releaseType: "MANUAL" })
+      v = draft_version(app)
+    end
     v.update(attributes: { version_string: version, release_type: "MANUAL" }) if v.version_string != version || v.release_type != "MANUAL"
     UI.success("Version #{version} (#{v.app_store_state}), released by hand after approval")
 
