@@ -1,11 +1,67 @@
 /**
  * Small charts for the statistics: a segmented bar and an open ring gauge.
  * Both take a 0..1 value, or null when there is nothing to show yet.
+ *
+ * They fill in when they first appear: `Rise` slides a card in, and
+ * `useReveal` gives the 0..1 progress its charts and numbers grow with.
  */
-import React, { useId } from 'react';
+import React, { createContext, useContext, useEffect, useId, useState } from 'react';
 import { StyleProp, View, ViewStyle } from 'react-native';
+import Animated, { Easing, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { useColors } from '@/hooks/useThemedStyles';
+
+/** How long after the page opens a card's charts start to fill, in ms. */
+const RevealDelay = createContext(0);
+const STAGGER = 60;
+const RISE_MS = 380;
+
+/** Slides a card up into place, the `index`-th one a little later than the one before. */
+export function Rise({ index, children, style }: { index: number; children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const delay = index * STAGGER;
+  return (
+    <Animated.View
+      style={style}
+      entering={FadeInDown.delay(delay).duration(RISE_MS).easing(Easing.out(Easing.cubic)).withInitialValues({ transform: [{ translateY: 12 }] })}
+    >
+      <RevealDelay.Provider value={delay + RISE_MS / 2}>{children}</RevealDelay.Provider>
+    </Animated.View>
+  );
+}
+
+/**
+ * Goes from 0 to 1 once, easing out, starting when the surrounding `Rise`
+ * card is half in. Stays at 1 when the system asks for less motion.
+ */
+export function useReveal(duration = 900) {
+  const delay = useContext(RevealDelay);
+  const reduce = useReducedMotion();
+  const [progress, setProgress] = useState(reduce ? 1 : 0);
+  useEffect(() => {
+    if (reduce) {
+      setProgress(1);
+      return;
+    }
+    let frame = 0;
+    let start: number | null = null;
+    const tick = (now: number) => {
+      start ??= now;
+      const t = Math.min(1, Math.max(0, (now - start - delay) / duration));
+      setProgress(1 - (1 - t) ** 3);
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [reduce, delay, duration]);
+  return progress;
+}
+
+/** A plain number in `text` ("12", "40%", "2.5") counted up with `progress`; anything else ("2h 5m", "–") as it is. */
+export function countUp(text: string, progress: number) {
+  const match = /^(\d+(?:\.(\d+))?)(%?)$/.exec(text);
+  if (!match || progress >= 1) return text;
+  return `${(Number(match[1]) * progress).toFixed(match[2]?.length ?? 0)}${match[3]}`;
+}
 
 /** Mixes two #RRGGBB colours, t = 0 gives `a`. */
 export function mix(a: string, b: string, t: number) {
@@ -25,16 +81,19 @@ export function SegmentBar({
   from,
   to,
   segments = 5,
+  progress = 1,
   style,
 }: {
   value: number | null;
   from: string;
   to: string;
   segments?: number;
+  /** 0..1, how much of `value` to draw yet. */
+  progress?: number;
   style?: StyleProp<ViewStyle>;
 }) {
   const c = useColors();
-  const filled = clamp(value ?? 0) * segments;
+  const filled = clamp(value ?? 0) * progress * segments;
   return (
     <View style={[{ flexDirection: 'row', gap: 3 }, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {Array.from({ length: segments }, (_, i) => {
@@ -81,6 +140,7 @@ export function ArcGauge({
   from,
   to,
   segments = 1,
+  progress = 1,
   children,
 }: {
   value: number | null;
@@ -89,6 +149,8 @@ export function ArcGauge({
   from: string;
   to: string;
   segments?: number;
+  /** 0..1, how much of `value` to draw yet. */
+  progress?: number;
   children?: React.ReactNode;
 }) {
   const c = useColors();
@@ -100,7 +162,7 @@ export function ArcGauge({
   // Room between pieces, wide enough that the round caps do not touch.
   const gap = segments > 1 ? ((stroke * 1.6) / (2 * Math.PI * r)) * 360 : 0;
   const piece = (sweep - gap * (segments - 1)) / segments;
-  const end = start + sweep * clamp(value ?? 0);
+  const end = start + sweep * clamp(value ?? 0) * progress;
 
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>

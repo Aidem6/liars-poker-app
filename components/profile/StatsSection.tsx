@@ -7,10 +7,24 @@ import { Pressable, Text, View } from 'react-native';
 import { tabularNums, theme } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { betLabel, favoriteBet, formatDuration, ordinal, percent, playStyle, ratio, Stats } from '@/utils/stats';
-import { ArcGauge } from './charts';
+import { ArcGauge, Rise, useReveal } from './charts';
 import { Card, CardHeader, Row, splitPercent, StatTile } from './StatCards';
 import { INFO, StatInfo, StatInfoSheet } from './StatInfo';
 import { NoGames } from './StatsSummary';
+import {
+  betsSummary,
+  bluffSummary,
+  caughtSummary,
+  checkRateSummary,
+  checksSummary,
+  dealsSummary,
+  gamesSummary,
+  heldSummary,
+  streakSummary,
+  styleSummary,
+  timeoutSummary,
+  timeSummary,
+} from './summaries';
 
 export function StatsSection({ stats }: { stats: Stats }) {
   const styles = useStyles();
@@ -25,116 +39,127 @@ export function StatsSection({ stats }: { stats: Stats }) {
 
   return (
     <View style={styles.stack}>
-      <Card info={INFO.games}>
-        <CardHeader icon="cards-playing-outline" label="Games" />
-        <View style={styles.split}>
-          <BigGauge value={ratio(stats.wins, stats.games)} label="Win rate" from={c.styleHonest} to={c.styleCheck} />
-          <View style={styles.divider} />
-          <View style={styles.rows}>
-            <Row label="Played" value={String(stats.games)} />
-            <Row label="Won" value={String(stats.wins)} />
-            <Row label="Average place" value={avgPlace == null ? '–' : avgPlace.toFixed(1)} last />
-          </View>
-        </View>
-        {stats.recent.length > 0 && (
-          <View
-            style={styles.recent}
-            accessible
-            accessibilityLabel={`Last games: ${stats.recent.map((g) => (g.won ? 'won' : ordinal(g.place))).join(', ')}`}
-          >
-            <Text style={styles.recentLabel}>Last games</Text>
-            <View style={styles.recentRow}>
-              {stats.recent.map((game, index) => (
-                <View key={`${game.at}:${index}`} style={[styles.pill, game.won ? { backgroundColor: c.green } : styles.pillLost]}>
-                  <Text style={[styles.pillText, game.won && { color: c.onPrimary }]}>{game.won ? 'W' : ordinal(game.place)}</Text>
-                </View>
-              ))}
+      <Rise index={0}>
+        <Card info={{ ...INFO.games, summary: gamesSummary(stats) }}>
+          <CardHeader icon="cards-playing-outline" label="Games" />
+          <View style={styles.split}>
+            <BigGauge value={ratio(stats.wins, stats.games)} label="Win rate" from={c.styleHonest} to={c.styleCheck} />
+            <View style={styles.divider} />
+            <View style={styles.rows}>
+              <Row label="Played" value={String(stats.games)} />
+              <Row label="Won" value={String(stats.wins)} />
+              <Row label="Average place" value={avgPlace == null ? '–' : avgPlace.toFixed(1)} last />
             </View>
           </View>
-        )}
-      </Card>
+          {stats.recent.length > 0 && (
+            <View
+              style={styles.recent}
+              accessible
+              accessibilityLabel={`Last games: ${stats.recent.map((g) => (g.won ? 'won' : ordinal(g.place))).join(', ')}`}
+            >
+              <Text style={styles.recentLabel}>Last games</Text>
+              <View style={styles.recentRow}>
+                {stats.recent.map((game, index) => (
+                  <View key={`${game.at}:${index}`} style={[styles.pill, game.won ? { backgroundColor: c.green } : styles.pillLost]}>
+                    <Text style={[styles.pillText, game.won && { color: c.onPrimary }]}>{game.won ? 'W' : ordinal(game.place)}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+        </Card>
+      </Rise>
 
-      <Card info={INFO.deals}>
-        <CardHeader icon="hand-back-left-outline" label="Deals" />
-        <View style={styles.split}>
-          <BigGauge
-            value={ratio(stats.deals - stats.dealsLost, stats.deals)}
-            label="Kept cards"
-            from={c.styleRaise}
-            to={c.green}
-          />
-          <View style={styles.divider} />
-          <View style={styles.rows}>
-            <Row label="Played" value={String(stats.deals)} />
-            <Row label="Lost" value={String(stats.dealsLost)} />
-            <Row label="Knockouts" value={String(stats.knockouts)} last />
+      <Rise index={1}>
+        <Card info={{ ...INFO.deals, summary: dealsSummary(stats) }}>
+          <CardHeader icon="hand-back-left-outline" label="Deals" />
+          <View style={styles.split}>
+            <BigGauge
+              value={ratio(stats.deals - stats.dealsLost, stats.deals)}
+              label="Kept cards"
+              from={c.styleRaise}
+              to={c.green}
+            />
+            <View style={styles.divider} />
+            <View style={styles.rows}>
+              <Row label="Played" value={String(stats.deals)} />
+              <Row label="Lost" value={String(stats.dealsLost)} />
+              <Row label="Knockouts" value={String(stats.knockouts)} last />
+            </View>
           </View>
-        </View>
-      </Card>
+        </Card>
+      </Rise>
 
-      <Card info={INFO.checks}>
-        <CardHeader icon="target" label="Checks" />
-        <View style={styles.rings}>
-          <SmallRing value={ratio(stats.calls, moves)} label="Check rate" color={c.styleCheck} info={INFO.checkRate} />
-          <SmallRing value={ratio(stats.callsRight, stats.calls)} label="Liars caught" color={c.green} info={INFO.liarsCaught} />
-          <SmallRing
-            value={ratio(stats.betsCalled - stats.bluffsCaught, stats.betsCalled)}
-            label="Bets held"
-            color={c.styleHonest}
-            info={INFO.betsHeld}
-          />
-        </View>
-      </Card>
+      <Rise index={2}>
+        <Card info={{ ...INFO.checks, summary: checksSummary(stats) }}>
+          <CardHeader icon="target" label="Checks" />
+          <View style={styles.rings}>
+            <SmallRing value={ratio(stats.calls, moves)} label="Check rate" color={c.styleCheck} info={{ ...INFO.checkRate, summary: checkRateSummary(stats) }} />
+            <SmallRing value={ratio(stats.callsRight, stats.calls)} label="Liars caught" color={c.green} info={{ ...INFO.liarsCaught, summary: caughtSummary(stats) }} />
+            <SmallRing
+              value={ratio(stats.betsCalled - stats.bluffsCaught, stats.betsCalled)}
+              label="Bets held"
+              color={c.styleHonest}
+              info={{ ...INFO.betsHeld, summary: heldSummary(stats) }}
+            />
+          </View>
+        </Card>
+      </Rise>
 
-      <View style={styles.pair}>
+      <Rise index={3} style={styles.pair}>
         <StatTile icon="fire" label="Win streak"
-          info={INFO.winStreak} value={String(stats.streak)} detail={`Best ${stats.bestStreak}`} />
+          info={{ ...INFO.winStreak, summary: streakSummary(stats) }} value={String(stats.streak)} detail={`Best ${stats.bestStreak}`} />
         <StatTile icon="clock-outline" label="Time played"
-          info={INFO.timePlayed} value={formatDuration(stats.playMs)} detail={`${stats.games} games`} />
-      </View>
-      <View style={styles.pair}>
+          info={{ ...INFO.timePlayed, summary: timeSummary(stats) }} value={formatDuration(stats.playMs)} detail={`${stats.games} games`} />
+      </Rise>
+      <Rise index={4} style={styles.pair}>
         <StatTile icon="drama-masks" label="Caught bluffing"
-          info={INFO.caughtBluffing} value={String(stats.bluffsCaught)} detail={`${stats.betsCalled} bets checked`} />
+          info={{ ...INFO.caughtBluffing, summary: bluffSummary(stats) }} value={String(stats.bluffsCaught)} detail={`${stats.betsCalled} bets checked`} />
         <StatTile icon="timer-sand" label="Timed out"
-          info={INFO.timedOut} value={String(stats.timeouts)} detail="Turns the clock played" />
-      </View>
+          info={{ ...INFO.timedOut, summary: timeoutSummary(stats) }} value={String(stats.timeouts)} detail="Turns the clock played" />
+      </Rise>
 
-      <Card info={INFO.bets}>
-        <CardHeader icon="poker-chip" label="Bets" />
-        <View style={styles.betRows}>
-          <Row label="Bets made" value={String(stats.bets)} />
-          <Row label="Boldest bet held" value={betLabel(stats.boldestSafeBet)} />
-          <Row
-            label="Favourite bet"
-            value={favorite ? `${betLabel(favorite)} · ${stats.betCounts[favorite]}×` : '–'}
-            last
-          />
-        </View>
-      </Card>
+      <Rise index={5}>
+        <Card info={{ ...INFO.bets, summary: betsSummary(stats) }}>
+          <CardHeader icon="poker-chip" label="Bets" />
+          <View style={styles.betRows}>
+            <Row label="Bets made" value={String(stats.bets)} />
+            <Row label="Boldest bet held" value={betLabel(stats.boldestSafeBet)} />
+            <Row
+              label="Favourite bet"
+              value={favorite ? `${betLabel(favorite)} · ${stats.betCounts[favorite]}×` : '–'}
+              last
+            />
+          </View>
+        </Card>
+      </Rise>
 
-      <Card info={{ ...INFO.playStyle, style: style?.id ?? null }}>
-        <CardHeader icon="compass-outline" label="Play style" />
-        {style ? (
-          <>
-            <Text style={styles.styleTitle}>{style.title}</Text>
-            <Text style={styles.styleBlurb}>{style.blurb}</Text>
-            <Meter left="Raises" right="Checks" value={style.callShare} />
-            <Meter left="Honest" right="Bluffs" value={style.bluffShare} />
-          </>
-        ) : (
-          <Text style={styles.styleBlurb}>Play a few more games to find out what kind of liar you are.</Text>
-        )}
-      </Card>
+      <Rise index={6}>
+        <Card info={{ ...INFO.playStyle, style: style?.id ?? null, summary: styleSummary(style) }}>
+          <CardHeader icon="compass-outline" label="Play style" />
+          {style ? (
+            <>
+              <Text style={styles.styleTitle}>{style.title}</Text>
+              <Text style={styles.styleBlurb}>{style.blurb}</Text>
+              <Meter left="Raises" right="Checks" value={style.callShare} />
+              <Meter left="Honest" right="Bluffs" value={style.bluffShare} />
+            </>
+          ) : (
+            <Text style={styles.styleBlurb}>Play a few more games to find out what kind of liar you are.</Text>
+          )}
+        </Card>
+      </Rise>
     </View>
   );
 }
 
 function BigGauge({ value, label, from, to }: { value: number | null; label: string; from: string; to: string }) {
   const styles = useStyles();
-  const { value: number, unit } = splitPercent(percent(value));
+  const progress = useReveal(1100);
+  const { value: number, unit } = splitPercent(percent(value == null ? null : value * progress));
   return (
     <View style={styles.gaugeBox} accessible accessibilityLabel={`${label}: ${percent(value)}`}>
-      <ArcGauge value={value} size={136} stroke={11} from={from} to={to} segments={4}>
+      <ArcGauge value={value} progress={progress} size={136} stroke={11} from={from} to={to} segments={4}>
         <Text style={styles.gaugeValue}>
           {number}
           {unit ? <Text style={styles.gaugeUnit}>{unit}</Text> : null}
@@ -150,7 +175,8 @@ function SmallRing({ value, label, color, info }: { value: number | null; label:
   const styles = useStyles();
   const c = useColors();
   const [open, setOpen] = useState(false);
-  const { value: number, unit } = splitPercent(percent(value));
+  const progress = useReveal();
+  const { value: number, unit } = splitPercent(percent(value == null ? null : value * progress));
   return (
     <>
       <Pressable
@@ -160,7 +186,7 @@ function SmallRing({ value, label, color, info }: { value: number | null; label:
         accessibilityLabel={`${label}: ${percent(value)}`}
         accessibilityHint="Explains this number"
       >
-        <ArcGauge value={value} size={76} stroke={7} from={color} to={color}>
+        <ArcGauge value={value} progress={progress} size={76} stroke={7} from={color} to={color}>
           <Text style={styles.ringValue}>
             {number}
             {unit ? <Text style={styles.ringUnit}>{unit}</Text> : null}
@@ -176,6 +202,8 @@ function SmallRing({ value, label, color, info }: { value: number | null; label:
 function Meter({ left, right, value }: { left: string; right: string; value: number }) {
   const styles = useStyles();
   const position = Math.max(0, Math.min(1, value));
+  // The knob slides out from the middle to where the player sits.
+  const shown = 0.5 + (position - 0.5) * useReveal(1000);
   return (
     <View style={styles.meter} accessible accessibilityLabel={`${left} to ${right}: ${Math.round(position * 100)}%`}>
       <View style={styles.meterLabels}>
@@ -183,8 +211,8 @@ function Meter({ left, right, value }: { left: string; right: string; value: num
         <Text style={styles.meterLabel}>{right}</Text>
       </View>
       <View style={styles.track}>
-        <View style={[styles.fill, { width: `${position * 100}%` }]} />
-        <View style={[styles.knob, { left: `${position * 100}%` }]} />
+        <View style={[styles.fill, { width: `${shown * 100}%` }]} />
+        <View style={[styles.knob, { left: `${shown * 100}%` }]} />
       </View>
     </View>
   );
