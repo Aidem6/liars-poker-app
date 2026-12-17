@@ -7,7 +7,14 @@
  */
 import React, { createContext, useContext, useEffect, useId, useState } from 'react';
 import { StyleProp, View, ViewStyle } from 'react-native';
-import Animated, { Easing, FadeInDown, useReducedMotion } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { useColors } from '@/hooks/useThemedStyles';
 
@@ -16,14 +23,26 @@ const RevealDelay = createContext(0);
 const STAGGER = 60;
 const RISE_MS = 380;
 
-/** Slides a card up into place, the `index`-th one a little later than the one before. */
+/**
+ * Slides a card up into place, the `index`-th one a little later than the one before.
+ *
+ * A plain animated style, not an `entering` animation: on web Reanimated pins
+ * a card that finished entering with `position: absolute`, so the cards ended
+ * up on top of each other once the page scrolled.
+ */
 export function Rise({ index, children, style }: { index: number; children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const delay = index * STAGGER;
+  const reduce = useReducedMotion();
+  const shown = useSharedValue(reduce ? 1 : 0);
+  useEffect(() => {
+    shown.value = reduce ? 1 : withDelay(delay, withTiming(1, { duration: RISE_MS, easing: Easing.out(Easing.cubic) }));
+  }, [shown, reduce, delay]);
+  const rise = useAnimatedStyle(() => ({
+    opacity: shown.value,
+    transform: [{ translateY: (1 - shown.value) * 12 }],
+  }));
   return (
-    <Animated.View
-      style={style}
-      entering={FadeInDown.delay(delay).duration(RISE_MS).easing(Easing.out(Easing.cubic)).withInitialValues({ transform: [{ translateY: 12 }] })}
-    >
+    <Animated.View style={[style, rise]}>
       <RevealDelay.Provider value={delay + RISE_MS / 2}>{children}</RevealDelay.Provider>
     </Animated.View>
   );
