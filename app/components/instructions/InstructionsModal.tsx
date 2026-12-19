@@ -19,7 +19,7 @@ import { LADDER } from '@/utils/tutorial';
 interface InstructionsModalProps {
   visible: boolean;
   onClose: () => void;
-  /** Holding this many cards puts a player out at this table, when opened from a game. */
+  /** Holding this many cards puts a player out at this table (so everyone has one life fewer), when opened from a game. */
   outAt?: number;
   /** Cards dealt this deal, when opened from a game. */
   cardsInPlay?: number;
@@ -30,6 +30,9 @@ interface InstructionsModalProps {
 type Language = 'en' | 'pl';
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
+/** 1 życie, 2–4 życia, 5 żyć. */
+const plLives = (n: number) =>
+  n === 1 ? 'życie' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'życia' : 'żyć';
 
 const TEXT = {
   en: {
@@ -37,7 +40,7 @@ const TEXT = {
     switchTo: 'PL',
     switchLabel: 'Po polsku',
     thisTable: 'This table',
-    outAt: (n: number) => `Out at ${n} cards`,
+    outAt: (n: number) => `${n - 1} ${plural(n - 1, 'life', 'lives')} each`,
     inPlay: (n: number) => `${n} ${plural(n, 'card', 'cards')} in play`,
     yourTurn: 'On your turn',
     betTitle: 'Bet higher',
@@ -52,7 +55,7 @@ const TEXT = {
     notThereLoser: 'Whoever bet takes a card',
     outLine: (outAt?: number) =>
       outAt
-        ? `Hold ${outAt} cards and you're out. The last player left wins.`
+        ? `Every card you take costs a life. You start with ${outAt - 1}; lose the last one and you're out. The last player left wins.`
         : "Hold too many cards and you're out: 7 with 2 players, 5 with 3, 4 with 4 or more. The last player left wins.",
     picking: 'Picking a bet',
     demoBet: 'Bet on the table: pair of jacks',
@@ -74,7 +77,7 @@ const TEXT = {
     switchTo: 'EN',
     switchLabel: 'In English',
     thisTable: 'Ten stół',
-    outAt: (n: number) => `Odpadasz przy ${n} kartach`,
+    outAt: (n: number) => `Każdy ma ${n - 1} ${plLives(n - 1)}`,
     inPlay: (n: number) => `${n} ${n === 1 ? 'karta' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'karty' : 'kart'} w grze`,
     yourTurn: 'Twój ruch',
     betTitle: 'Przebij',
@@ -89,7 +92,7 @@ const TEXT = {
     notThereLoser: 'Obstawiający dostaje kartę',
     outLine: (outAt?: number) =>
       outAt
-        ? `Przy ${outAt} kartach odpadasz. Wygrywa ostatni gracz przy stole.`
+        ? `Każda wzięta karta to jedno życie mniej. Zaczynasz z ${outAt - 1}, a gdy stracisz ostatnie, odpadasz. Wygrywa ostatni gracz przy stole.`
         : 'Za dużo kart i odpadasz: 7 przy 2 graczach, 5 przy 3, 4 od 4 graczy. Wygrywa ostatni gracz przy stole.',
     picking: 'Jak obstawić',
     demoBet: 'Na stole: para waletów',

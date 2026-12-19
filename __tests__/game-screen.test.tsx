@@ -357,7 +357,7 @@ describe('Game screen', () => {
     const state = room();
     state.room.max_hand = 6;
     const { getByText } = await renderGame(state);
-    expect(getByText('1 card, out at 7')).toBeTruthy();
+    expect(getByText('6 lives left')).toBeTruthy();
   });
 
   test('waiting room: guests wait for the host', async () => {

@@ -18,6 +18,7 @@ import { PlayingCard } from '@/components/ui/PlayingCard';
 import { Appear, FlipCard } from '@/components/ui/motion';
 import TableView, { TablePlayer } from '@/components/game/TableView';
 import HandPanel from '@/components/game/HandPanel';
+import { livesAtStart, livesLeft, livesLine } from '@/components/game/Lives';
 import { RevealStep, useRevealSequence } from '@/components/game/useRevealSequence';
 import { useGameClient } from '@/socket';
 import { errorText } from '@/net/protocol';
@@ -551,7 +552,9 @@ function PracticeTable({
   const highlighted = new Set<string>();
   hand.me.forEach((_, at) => result.check.matched.has(`${ME_ID}:${at}`) && highlighted.add(`me:${at}`));
 
-  const cardsLine = `${hand.me.length} ${hand.me.length === 1 ? 'card' : 'cards'}, out at ${hand.outAt}`;
+  // The penalty card costs a life once the verdict is in.
+  const myLives = livesLeft(hand.me.length + (verdict && loserId === ME_ID ? 1 : 0), hand.outAt);
+  const cardsLine = livesLine(myLives);
   let handTitle = 'Your turn';
   let handSubtitle = cardsLine;
   if (answer && !revealing) {
@@ -617,6 +620,7 @@ function PracticeTable({
         hand={hand.me.map(parseCard)}
         title={handTitle}
         subtitle={handSubtitle}
+        lives={{ lives: myLives, total: livesAtStart(hand.outAt), pulse: !answer }}
         active={!answer}
         highlighted={highlighted}
         spotlight={verdict}

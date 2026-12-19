@@ -5,6 +5,7 @@ import { theme } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { Appear, Focus } from '@/components/ui/motion';
 import { BetCard, sortHand } from '@/utils/bets';
+import { LivesBar } from './Lives';
 
 interface HandPanelProps {
   hand: BetCard[];
@@ -20,6 +21,8 @@ interface HandPanelProps {
   dealKey?: string | number;
   /** Size of the cards in the fan. */
   size?: CardSize;
+  /** Your lives, drawn under the title. */
+  lives?: { lives: number; total: number; pulse?: boolean };
   children?: React.ReactNode;
 }
 
@@ -39,6 +42,7 @@ export default function HandPanel({
   spotlight = false,
   dealKey,
   size = 'xl',
+  lives,
   children,
 }: HandPanelProps) {
   const styles = useStyles();
@@ -91,6 +95,7 @@ export default function HandPanel({
         <Text style={[styles.title, !active && styles.titleIdle]} numberOfLines={1}>
           {title}
         </Text>
+        {lives && <LivesBar lives={lives.lives} total={lives.total} pulse={lives.pulse} />}
         {subtitle ? (
           <Text style={styles.subtitle} numberOfLines={2}>
             {subtitle}
