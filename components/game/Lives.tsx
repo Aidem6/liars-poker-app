@@ -116,8 +116,18 @@ export function LivesArc({
   );
 }
 
-/** The same lives as a short row of bars, beside your own cards. */
-export function LivesBar({ lives, total, pulse = false }: { lives: number; total: number; pulse?: boolean }) {
+/** The same lives as a short row of bars, under your own cards. */
+export function LivesBar({
+  lives,
+  total,
+  pulse = false,
+  style,
+}: {
+  lives: number;
+  total: number;
+  pulse?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
   const c = useColors();
   const opacity = usePulse(pulse && lives === 1);
   if (total < 1) return null;
@@ -126,7 +136,7 @@ export function LivesBar({ lives, total, pulse = false }: { lives: number; total
     <View key={index} style={{ width: 14, height: 4, borderRadius: 2, backgroundColor: color }} />
   );
   return (
-    <View style={{ flexDirection: 'row', gap: 3, marginTop: 5 }}>
+    <View style={[{ flexDirection: 'row', gap: 3 }, style]}>
       <Animated.View style={{ flexDirection: 'row', gap: 3, opacity }}>
         {Array.from({ length: Math.min(lives, total) }, (_, index) => bar(index, fill))}
       </Animated.View>
