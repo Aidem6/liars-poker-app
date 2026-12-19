@@ -759,7 +759,6 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
                   : reveal
                     ? 'Cards revealed'
                     : `${model.cardsInPlay} ${model.cardsInPlay === 1 ? 'card' : 'cards'} in play`}
-                {experimental && !finished ? ` · out at ${outAt}` : ''}
               </Text>
             </View>
             <View style={[styles.topBarSide, styles.topBarRight]}>
@@ -811,7 +810,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
           <HandPanel
             hand={shownHand}
             title={statusTitle}
-            // The card count lives in the header in the trial view.
+            // The trial view leaves the lives to the bar alone.
             subtitle={experimental && statusSubtitle === cardsLine ? undefined : statusSubtitle}
             lives={
               me?.is_active && !finished && !watching
