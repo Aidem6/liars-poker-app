@@ -8,6 +8,7 @@ import { Appear, Flash, FlipCard, Focus, Shake } from '@/components/ui/motion';
 import { REVEAL_FINAL, RevealStep, SLOT_MS } from './useRevealSequence';
 import ReactionBubble from './ReactionBubble';
 import { Avatar } from '@/components/profile/Avatar';
+import { LivesArc, livesAtStart, livesLeft } from './Lives';
 import type { ShownReaction } from './reactions';
 /**
  * How each opponent's seat is laid out. Both put the picture and name first and the cards held
@@ -151,6 +152,9 @@ function OpponentCell({
   /** Last bet drawn as cards above the picture. */
   const betAbove = seatStyle === 'bet_cards';
   const held = Math.min(player.hand_count, outAt);
+  const avatarSize = compact ? 30 : 38;
+  const arcRadius = Math.round(avatarSize * 0.6);
+  const arcSize = 2 * (arcRadius + 2);
   const revealedHand = reveal?.hands[player.id];
   // The result is known from the first frame, but each part waits for its beat.
   const isLoser = !!reveal && reveal.loserId === player.id && step >= RevealStep.PENALTY;
@@ -160,6 +164,9 @@ function OpponentCell({
   const inFocus = highlightMatches && holdsMatch(reveal, player.id);
   /** Out of the game because of this very deal: their hand stays on show for the reveal. */
   const knockedOut = isLoser && !player.is_active;
+  /** Cards that count against their lives. In a reveal, go by the hand on show and take the life
+   *  only when the penalty card lands, so the arc never gives the result away early. */
+  const livesHeld = revealedHand ? revealedHand.length + (isLoser ? 1 : 0) : player.hand_count;
 
   /** A full hand on a crowded table: the cards overlap to fit their column. */
   // Counts the penalty card from the start, so the spacing never changes mid-reveal.
@@ -297,13 +304,24 @@ function OpponentCell({
           {/* The still picture stays put; the moving one plays on top of it and is removed after.
               Swapping one for the other made the picture blink while the still one loaded. */}
           <View>
-            <Avatar emoji={player.avatar!} size={compact ? 30 : 38} />
+            {(player.is_active || revealedHand) && (
+              // Under the face, drawn first so the picture sits on top where they meet.
+              <LivesArc
+                lives={livesLeft(livesHeld, outAt)}
+                total={livesAtStart(outAt)}
+                size={arcSize}
+                radius={arcRadius}
+                pulse={player.isYourTurn && !reveal}
+                style={{ position: 'absolute', left: (avatarSize - arcSize) / 2, top: (avatarSize - arcSize) / 2 }}
+              />
+            )}
+            <Avatar emoji={player.avatar!} size={avatarSize} />
             {betFlourish > 0 && (
               // A new key per bet starts the moving picture from its first frame.
               <Avatar
                 key={`bet-${betFlourish}`}
                 emoji={player.avatar!}
-                size={compact ? 30 : 38}
+                size={avatarSize}
                 animated
                 style={StyleSheet.absoluteFill}
               />

@@ -5,6 +5,7 @@ import { theme } from '@/constants/theme';
 import { createStyles, useColors } from '@/hooks/useThemedStyles';
 import { Appear, Focus } from '@/components/ui/motion';
 import { BetCard, sortHand } from '@/utils/bets';
+import { LivesBar } from './Lives';
 
 interface HandPanelProps {
   hand: BetCard[];
@@ -20,6 +21,8 @@ interface HandPanelProps {
   dealKey?: string | number;
   /** Size of the cards in the fan. */
   size?: CardSize;
+  /** Your lives, drawn under your cards. */
+  lives?: { lives: number; total: number; pulse?: boolean };
   children?: React.ReactNode;
 }
 
@@ -39,6 +42,7 @@ export default function HandPanel({
   spotlight = false,
   dealKey,
   size = 'xl',
+  lives,
   children,
 }: HandPanelProps) {
   const styles = useStyles();
@@ -60,31 +64,35 @@ export default function HandPanel({
   return (
     <View style={styles.container}>
       {hand.length > 0 && (
-        <View style={styles.fan}>
-          {sorted.map(({ card, index: original }, index) => (
-            <View
-              key={`${dealKey ?? ''}:${original}`}
-              style={{
-                marginLeft: index === 0 ? 0 : -overlap,
-                transform: [
-                  { rotate: `${(index - middle) * tilt}deg` },
-                  { translateY: Math.abs(index - middle) * tilt * 0.43 },
-                ],
-              }}
-            >
-              {/* Dealt from below, one after another, once per deal. */}
-              <Appear from={{ translateY: 24, scale: 0.96 }} duration={320} delay={index * 70}>
-                <Focus dim={spotlight && !highlighted?.has(`me:${original}`)} radius={faceRadius}>
-                  <PlayingCard
-                    rank={card.rank}
-                    suit={card.suit}
-                    size={size}
-                    highlighted={highlighted?.has(`me:${original}`)}
-                  />
-                </Focus>
-              </Appear>
-            </View>
-          ))}
+        // Your lives sit under your own cards, so they never read as belonging to whoever's turn it is.
+        <View style={styles.hand}>
+          <View style={styles.fan}>
+            {sorted.map(({ card, index: original }, index) => (
+              <View
+                key={`${dealKey ?? ''}:${original}`}
+                style={{
+                  marginLeft: index === 0 ? 0 : -overlap,
+                  transform: [
+                    { rotate: `${(index - middle) * tilt}deg` },
+                    { translateY: Math.abs(index - middle) * tilt * 0.43 },
+                  ],
+                }}
+              >
+                {/* Dealt from below, one after another, once per deal. */}
+                <Appear from={{ translateY: 24, scale: 0.96 }} duration={320} delay={index * 70}>
+                  <Focus dim={spotlight && !highlighted?.has(`me:${original}`)} radius={faceRadius}>
+                    <PlayingCard
+                      rank={card.rank}
+                      suit={card.suit}
+                      size={size}
+                      highlighted={highlighted?.has(`me:${original}`)}
+                    />
+                  </Focus>
+                </Appear>
+              </View>
+            ))}
+          </View>
+          {lives && <LivesBar lives={lives.lives} total={lives.total} pulse={lives.pulse} style={styles.lives} />}
         </View>
       )}
       <View style={styles.status}>
@@ -110,6 +118,12 @@ const useStyles = createStyles((c, l) => ({
     paddingHorizontal: l.g,
     paddingTop: 10,
     minHeight: 64,
+  },
+  hand: {
+    alignItems: 'center',
+  },
+  lives: {
+    marginTop: 8,
   },
   fan: {
     flexDirection: 'row',

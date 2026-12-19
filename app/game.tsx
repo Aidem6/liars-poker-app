@@ -21,6 +21,7 @@ import BetPicker from '../components/game/BetPicker';
 import BetSelect from '../components/game/BetSelect';
 import BetCardPicker from '../components/game/BetCardPicker';
 import HandPanel from '../components/game/HandPanel';
+import { livesAtStart, livesLeft, livesLine } from '../components/game/Lives';
 import InviteCard from '../components/game/InviteCard';
 import { InviteSheet } from '../components/game/InviteSheet';
 import ReactionBubble from '../components/game/ReactionBubble';
@@ -565,7 +566,11 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
   const nextGameLine = nextGameIn !== null ? (nextGameIn > 0 ? `Next game in ${nextGameIn}s` : 'Next game starting…') : 'Next game starts soon';
   const waitingForReady = game?.phase === 'reveal';
   const outAt = state.room.max_hand + 1;
-  const cardsLine = `${model.myCards} ${model.myCards === 1 ? 'card' : 'cards'}, out at ${outAt}`;
+  // In a reveal, count the hand on show and take the life only once the penalty card lands.
+  const myRevealHand = reveal && me ? reveal.hands[me.id] : undefined;
+  const myHeld = myRevealHand ? myRevealHand.length + (reveal!.loserId === me!.id && revealStep >= RevealStep.PENALTY ? 1 : 0) : model.myCards;
+  const myLives = livesLeft(myHeld, outAt);
+  const cardsLine = livesLine(myLives);
 
   let statusTitle = '';
   let statusSubtitle: string | undefined;
@@ -607,7 +612,7 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
   } else if (reveal) {
     const iLost = !!me && reveal.loserId === me.id;
     statusTitle = iLost ? 'You take a card' : 'Safe this deal';
-    statusSubtitle = iLost ? `Out at ${outAt} cards` : cardsLine;
+    statusSubtitle = cardsLine;
     statusActive = true;
   } else if (isMyTurn) {
     statusTitle = 'Your turn';
@@ -754,7 +759,6 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
                   : reveal
                     ? 'Cards revealed'
                     : `${model.cardsInPlay} ${model.cardsInPlay === 1 ? 'card' : 'cards'} in play`}
-                {experimental && !finished ? ` · out at ${outAt}` : ''}
               </Text>
             </View>
             <View style={[styles.topBarSide, styles.topBarRight]}>
@@ -806,8 +810,13 @@ export function Game({ roomId: fixedRoomId }: { roomId?: string } = {}): JSX.Ele
           <HandPanel
             hand={shownHand}
             title={statusTitle}
-            // The card count lives in the header in the trial view.
+            // The trial view leaves the lives to the bar alone.
             subtitle={experimental && statusSubtitle === cardsLine ? undefined : statusSubtitle}
+            lives={
+              me?.is_active && !finished && !watching
+                ? { lives: myLives, total: livesAtStart(outAt), pulse: isMyTurn }
+                : undefined
+            }
             active={statusActive}
             highlighted={myHighlights}
             spotlight={!!reveal && !!me && verdictShown}
