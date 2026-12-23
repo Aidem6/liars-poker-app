@@ -527,7 +527,7 @@ function Home() {
               <View style={styles.storeLinks}>
                 <Text style={styles.storeLinksTitle}>Get the app</Text>
                 <TouchableOpacity
-                  onPress={() => handleOpenStore('https://apps.apple.com/pl/app/liars-poker-game/id6741585397', 'App Store')}
+                  onPress={() => handleOpenStore('https://apps.apple.com/app/id6741585397', 'App Store')}
                 >
                   <Text style={styles.storeLink}>App Store</Text>
                 </TouchableOpacity>

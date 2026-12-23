@@ -46,7 +46,7 @@ const SHARE_DATA: ShareCardData[] = [
   {
     title: 'iOS app',
     platform: 'iOS',
-    url: 'https://apps.apple.com/pl/app/liars-poker-game/id6741585397',
+    url: 'https://apps.apple.com/app/id6741585397',
     icon: 'apple',
     iconType: 'font-awesome',
     storeButtonText: 'Open App Store',
